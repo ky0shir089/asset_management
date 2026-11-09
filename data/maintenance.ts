@@ -21,7 +21,7 @@ import {
   users,
 } from "@/drizzle/schema"
 import { requirePermission } from "@/lib/auth/permission"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
 import { requireUser } from "./require-user"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
@@ -66,26 +66,29 @@ export async function getAssetMaintenanceDetail(assetId: string) {
     notFound()
   }
 
-  const [superAdmin, currentHolder] = await Promise.all([
-    isSuperAdmin(user.id),
-    db
-      .select({ id: users.id, name: users.name, image: users.image })
-      .from(assetTransfers)
-      .innerJoin(users, eq(assetTransfers.userId, users.id))
-      .where(
-        and(
-          eq(assetTransfers.assetId, asset.id),
-          eq(assetTransfers.status, "RECEIVED")
+  const [superAdmin, hasFullAccessRole, isBranchManager, currentHolder] =
+    await Promise.all([
+      isSuperAdmin(user.id),
+      hasAnyActiveRole(user.id, ["Admin GA", "Admin IT"]),
+      hasAnyActiveRole(user.id, ["Branch Manager"]),
+      db
+        .select({ id: users.id, name: users.name, image: users.image })
+        .from(assetTransfers)
+        .innerJoin(users, eq(assetTransfers.userId, users.id))
+        .where(
+          and(
+            eq(assetTransfers.assetId, asset.id),
+            eq(assetTransfers.status, "RECEIVED")
+          )
         )
-      )
-      .orderBy(desc(assetTransfers.createdAt), desc(assetTransfers.id))
-      .then((res) => res[0] ?? null),
-  ])
-  const isFullAccess =
-    superAdmin || user.role === "Admin GA" || user.role === "Admin IT"
+        .orderBy(desc(assetTransfers.createdAt), desc(assetTransfers.id))
+        .then((res) => res[0] ?? null),
+    ])
+  const isFullAccess = superAdmin || hasFullAccessRole
+  const isAvailable = asset.status === "TERSEDIA"
 
   if (!isFullAccess) {
-    if (user.role === "Branch Manager" && user.branchId) {
+    if (isBranchManager && user.branchId) {
       const outlet = await db
         .select({ branchId: outlets.branchId })
         .from(outlets)
@@ -234,7 +237,7 @@ export async function getAssetMaintenanceDetail(assetId: string) {
 
   return {
     asset,
-    currentHolder,
+    currentHolder: isAvailable ? null : currentHolder,
     specifications,
     photos,
     leases: leases.map((lease) => ({

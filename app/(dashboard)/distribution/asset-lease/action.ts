@@ -19,7 +19,7 @@ import {
   users,
 } from "@/drizzle/schema"
 import { authorizeAction } from "@/lib/auth/permission"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
 import {
   assetLeaseApproveSchema,
   assetLeaseRejectSchema,
@@ -144,6 +144,7 @@ export async function getAssetCodes(categoryId: string) {
         id: assetCodes.id,
         code: assetCodes.code,
         name: assetCodes.name,
+        defaultAmount: assetCodes.defaultAmount,
       })
       .from(assetCodes)
       .innerJoin(prDetails, eq(prDetails.assetCodeId, assetCodes.id))
@@ -770,7 +771,10 @@ export async function assetTransferStore(values: assetTransferSchemaType) {
   const data = validation.data
 
   try {
-    const superAdmin = await isSuperAdmin(user.id)
+    const [superAdmin, canViewAll] = await Promise.all([
+      isSuperAdmin(user.id),
+      hasAnyActiveRole(user.id, ["Admin GA"]),
+    ])
 
     const transferredAssetId = await db.transaction(async (tx) => {
       const [detail] = await tx
@@ -797,7 +801,7 @@ export async function assetTransferStore(values: assetTransferSchemaType) {
           "Only active approved leased assets can be transferred"
         )
       }
-      if (!superAdmin && detail.createdBy !== user.id && user.role !== "Admin GA") {
+      if (!superAdmin && !canViewAll && detail.createdBy !== user.id) {
         throw new AssetLeaseWorkflowError("Asset lease not found")
       }
 
@@ -1072,7 +1076,10 @@ export async function assetTransferReceive(formData: FormData) {
 
   let prepared: SavedPhoto[] = []
   try {
-    const superAdmin = await isSuperAdmin(user.id)
+    const [superAdmin, canViewAll] = await Promise.all([
+      isSuperAdmin(user.id),
+      hasAnyActiveRole(user.id, ["Admin GA"]),
+    ])
     const transfer = await db.query.assetTransfers.findFirst({
       where: eq(assetTransfers.id, validation.data.transferId),
       columns: {
@@ -1086,7 +1093,7 @@ export async function assetTransferReceive(formData: FormData) {
     if (!transfer) {
       throw new AssetLeaseWorkflowError("Asset transfer not found")
     }
-    if (!superAdmin && transfer.userId !== user.id) {
+    if (!superAdmin && !canViewAll && transfer.userId !== user.id) {
       throw new AssetLeaseWorkflowError("Unauthorized")
     }
     if (transfer.status !== "PENDING") {

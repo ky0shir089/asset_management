@@ -28,6 +28,7 @@ import { useRouter } from "next/navigation"
 import { useTransition } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { NumericFormat } from "react-number-format"
 import { assetCodeStore, assetCodeUpdate } from "../action"
 
 interface AssetCodeFormProps {
@@ -52,6 +53,7 @@ export default function AssetCodeForm({
       categoryId: data?.categoryId || "",
       code: data?.code || "",
       name: data?.name || "",
+      defaultAmount: data?.defaultAmount ?? 0,
     },
   })
 
@@ -147,6 +149,40 @@ export default function AssetCodeForm({
                 autoComplete="off"
                 required
               />
+              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            </Field>
+          )}
+        />
+
+        <Controller
+          name="defaultAmount"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={field.name}>Default Amount (IDR)</FieldLabel>
+              <NumericFormat
+                id={field.name}
+                name={field.name}
+                value={field.value}
+                customInput={Input}
+                thousandSeparator
+                allowNegative={false}
+                decimalScale={0}
+                isAllowed={({ floatValue }) =>
+                  floatValue === undefined || floatValue <= 2_000_000_000
+                }
+                onValueChange={({ floatValue }) =>
+                  field.onChange(floatValue ?? 0)
+                }
+                aria-invalid={fieldState.invalid}
+                aria-describedby={`${field.name}-hint`}
+              />
+              <p
+                id={`${field.name}-hint`}
+                className="text-sm text-muted-foreground"
+              >
+                Used as suggested amount for this asset code.
+              </p>
               {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
             </Field>
           )}

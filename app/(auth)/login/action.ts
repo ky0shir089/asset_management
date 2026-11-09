@@ -10,6 +10,7 @@ import {
   users,
 } from "@/drizzle/schema"
 import { auth } from "@/lib/auth/auth"
+import { refreshUserSessionPermissions } from "@/lib/auth/permission-query"
 import { env } from "@/lib/env"
 import {
   signInSchema,
@@ -282,7 +283,7 @@ export async function signUp(username: string): Promise<LoginActionResult> {
         name: `${employee.personal.first_name} ${employee.personal.last_name}`,
         password: "12345678",
         image: employee.personal.avatar,
-        username,
+        username: username.toUpperCase(),
         displayUsername: employee.personal.first_name,
         phoneNumber: employee.personal.mobile_phone,
       },
@@ -343,6 +344,8 @@ export async function signUp(username: string): Promise<LoginActionResult> {
         })
     })
 
+    await refreshUserSessionPermissions(data.user.id)
+
     return {
       success: true,
       message: "Sign up successful",
@@ -366,16 +369,16 @@ export async function signIn(
 
   try {
     const user = await db.query.users.findFirst({
-      where: eq(users.username, username),
+      where: eq(users.username, username.toUpperCase()),
     })
 
     if (!user) {
-      return await signUp(username)
+      return await signUp(username.toUpperCase())
     }
 
     const data = await auth.api.signInUsername({
       body: {
-        username,
+        username: username.toUpperCase(),
         password,
       },
     })
@@ -442,7 +445,7 @@ export async function signIn(
           createdBy: data.user.id,
         })
         .onConflictDoUpdate({
-          target: [outlets.outletId],
+          target: [outlets.branchId, outlets.outletId],
           set: {
             name: employee.employment.organization_name,
             updatedBy: data.user.id,

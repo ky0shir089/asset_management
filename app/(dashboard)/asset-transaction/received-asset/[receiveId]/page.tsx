@@ -9,7 +9,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { getAssetMaintenanceDetail } from "@/data/maintenance"
 import { receivedAssetShow } from "@/data/received-asset"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
+import { requireUser } from "@/data/require-user"
+import {
+  AssetLeaseHistory,
+  AssetMaintenanceSection,
+  AssetTransferHistory,
+} from "@/app/(dashboard)/asset/list-asset/_components/AssetDetailSections"
+import { AssetBillingHistory } from "@/app/(dashboard)/asset/list-asset/_components/AssetBillingHistory"
 import { cn } from "@/lib/utils"
 import { Cpu, Download, Images, Package, QrCode } from "lucide-react"
 import Image from "next/image"
@@ -29,7 +38,7 @@ function InfoItem({
   return (
     <div className={cn("rounded-lg bg-muted/40 p-3", className)}>
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm font-semibold break-words">{value ?? "-"}</dd>
+      <dd className="mt-1 text-sm font-semibold wrap-break-words">{value ?? "-"}</dd>
     </div>
   )
 }
@@ -41,6 +50,12 @@ export default async function ReceivedAssetDetailPage({
 }) {
   const { receiveId } = await params
   const data = await receivedAssetShow(receiveId)
+  const user = await requireUser()
+  const [superAdmin, canViewHistory] = await Promise.all([
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Administrator", "Admin GA"]),
+  ])
+  const history = await getAssetMaintenanceDetail(receiveId)
 
   const assetCode = data.poDetail?.prDetail?.assetCode
   const po = data.poDetail?.purchaseOrder
@@ -63,7 +78,7 @@ export default async function ReceivedAssetDetailPage({
               )}
               <Badge variant="outline">{data.status}</Badge>
             </div>
-            <p className="mt-1 text-sm break-words text-muted-foreground">
+            <p className="mt-1 text-sm wrap-break-words text-muted-foreground">
               {assetCode
                 ? `${assetCode.code} · ${assetCode.name}`
                 : "Received Asset Detail"}
@@ -206,6 +221,15 @@ export default async function ReceivedAssetDetailPage({
           )}
         </div>
       </div>
+
+      {superAdmin || canViewHistory ? (
+        <>
+          <AssetLeaseHistory leases={history.leases} />
+          <AssetBillingHistory billingHistory={history.billingHistory} />
+          <AssetTransferHistory transferHistory={history.transferHistory} />
+        </>
+      ) : null}
+      <AssetMaintenanceSection maintenanceHistory={history.maintenanceHistory} />
 
       <Card>
         <CardHeader className="border-b">

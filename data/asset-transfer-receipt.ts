@@ -12,13 +12,18 @@ import {
   rentAssets,
   users,
 } from "@/drizzle/schema"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
-import { and, asc, eq, or } from "drizzle-orm"
+import { requirePermission } from "@/lib/auth/permission"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
+import { and, asc, eq } from "drizzle-orm"
 import { requireUser } from "./require-user"
 
 export async function assetTransferReceiptQueue() {
   const user = await requireUser()
-  const superAdmin = await isSuperAdmin(user.id)
+  await requirePermission("asset-transfer:read")
+  const [superAdmin, hasAdminGa] = await Promise.all([
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA"]),
+  ])
 
   return db
     .select({
@@ -45,7 +50,7 @@ export async function assetTransferReceiptQueue() {
     .where(
       and(
         eq(assetTransfers.status, "PENDING"),
-        superAdmin || user.role === "Admin GA"
+        superAdmin || hasAdminGa
           ? undefined
           : eq(assetTransfers.userId, user.id)
       )

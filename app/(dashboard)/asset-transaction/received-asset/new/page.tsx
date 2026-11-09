@@ -5,6 +5,7 @@ import {
   outletOptions,
   purchaseOrderDetailOptionsForReceivedAsset,
 } from "@/data/select"
+import { requirePermission } from "@/lib/auth/permission"
 import { Suspense } from "react"
 import ReceivedAssetForm from "../_components/ReceivedAssetForm"
 
@@ -22,7 +23,9 @@ const RenderForm = async () => {
   return <ReceivedAssetForm poDetails={availablePoDetails} outlets={outlets} />
 }
 
-export default function ReceivedAssetNewPage() {
+export default async function ReceivedAssetNewPage() {
+  await requirePermission("received-asset:create")
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-center gap-4">

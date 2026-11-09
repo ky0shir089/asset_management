@@ -1,5 +1,6 @@
 import { db } from "@/drizzle/db"
 import * as schema from "@/drizzle/schema"
+import { env } from "../env"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { nextCookies } from "better-auth/next-js"
@@ -11,9 +12,10 @@ import { getUserPermissionNames } from "./permission-query"
 
 const authOptions = {
   baseURL: process.env.BETTER_AUTH_URL,
-  trustedOrigins: process.env.BETTER_AUTH_URL
-    ? [process.env.BETTER_AUTH_URL]
-    : [],
+  trustedOrigins: [
+    process.env.BETTER_AUTH_URL,
+    ...env.BETTER_AUTH_TRUSTED_ORIGINS,
+  ].filter((origin): origin is string => Boolean(origin)),
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,

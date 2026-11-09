@@ -10,7 +10,7 @@ import {
   users,
 } from "@/drizzle/schema"
 import { can, requirePermission } from "@/lib/auth/permission"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
 import { paginatedResponse, paginationParams } from "@/lib/helper"
 import {
   and,
@@ -38,10 +38,14 @@ export async function assetLeaseIndex(
 
   const pagination = paginationParams(currentPage, size)
   const search = query?.trim()
-  const canUpdate = await can("maintenance:edit")
+  const [canUpdate, superAdmin, canViewAll] = await Promise.all([
+    can("maintenance:edit"),
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA"]),
+  ])
   const conditions: SQL[] = []
 
-  if (user.role !== "Super Administrator" && user.role !== "Admin GA") {
+  if (!superAdmin && !canViewAll) {
     const visible = canUpdate
       ? or(eq(rentAssets.createdBy, user.id), eq(rentAssets.status, "NEW"))
       : eq(rentAssets.createdBy, user.id)
@@ -147,11 +151,14 @@ export async function assetLeaseShow(rentId: string) {
     notFound()
   }
 
-  const superAdmin = await isSuperAdmin(user.id)
+  const [superAdmin, canViewAll] = await Promise.all([
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA"]),
+  ])
   const visible =
     superAdmin ||
+    canViewAll ||
     data.createdBy === user.id ||
-    user.role === "Admin GA" ||
     (canUpdate && data.status === "NEW")
   if (!visible) notFound()
 

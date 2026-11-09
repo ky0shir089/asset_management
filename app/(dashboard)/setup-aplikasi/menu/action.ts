@@ -3,7 +3,10 @@
 import { db } from "@/drizzle/db"
 import { menus, permissions } from "@/drizzle/schema"
 import { requireUser } from "@/data/require-user"
-import { authorizeAction } from "@/lib/auth/permission"
+import {
+  authorizeAction,
+  refreshMenuSessionPermissions,
+} from "@/lib/auth/permission"
 import { menuSchema, type menuSchemaType } from "@/lib/formSchemas/menu-schema"
 import { eq } from "drizzle-orm"
 
@@ -94,7 +97,7 @@ export async function menuUpdate(id: string, values: menuSchemaType) {
       }
     }
 
-    await db.transaction(async (tx) => {
+    const menu = await db.transaction(async (tx) => {
       const permissionKey = validation.data.key ?? ""
 
       const [menu] = await tx
@@ -104,7 +107,9 @@ export async function menuUpdate(id: string, values: menuSchemaType) {
           updatedBy: user.id,
         })
         .where(eq(menus.id, id))
-        .returning()
+        .returning({ id: menus.id })
+
+      if (!menu) return null
 
       const fetchPermissions = await tx.query.permissions.findMany({
         where: eq(permissions.menuId, menu.id),
@@ -115,19 +120,25 @@ export async function menuUpdate(id: string, values: menuSchemaType) {
         return
       }
 
-      await Promise.all(
-        fetchPermissions.map((item) => {
-          const permissionAction = item.name.split(":").at(-1) ?? item.name
+      if (fetchPermissions.length) {
+        await Promise.all(
+          fetchPermissions.map((item) => {
+            const permissionAction = item.name.split(":").at(-1) ?? item.name
 
-          return tx
-            .update(permissions)
-            .set({
-              name: `${permissionKey}:${permissionAction}`,
-            })
-            .where(eq(permissions.id, item.id))
-        })
-      )
+            return tx
+              .update(permissions)
+              .set({
+                name: `${permissionKey}:${permissionAction}`,
+              })
+              .where(eq(permissions.id, item.id))
+          })
+        )
+      }
+
+      return menu
     })
+
+    if (menu) await refreshMenuSessionPermissions(menu.id)
 
     return {
       success: true,

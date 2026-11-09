@@ -3,7 +3,7 @@
 import { requireUser } from "@/data/require-user"
 import { db } from "@/drizzle/db"
 import { assetCodes, assetSpecs } from "@/drizzle/schema"
-import { authorizeAction } from "@/lib/auth/permission"
+import { authorizeAction, requirePermission } from "@/lib/auth/permission"
 import {
   assetSpecSchema,
   assetSpecSchemaType,
@@ -12,6 +12,7 @@ import { eq, ilike, or } from "drizzle-orm"
 
 export async function searchAssetCodes(query = "") {
   await requireUser()
+  await requirePermission("asset-specification:browse")
 
   const search = query.trim()
   const isSearching = search.length >= 3

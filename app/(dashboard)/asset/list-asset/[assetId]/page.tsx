@@ -2,13 +2,11 @@ import { BackButton } from "@/components/back-button"
 import { Badge } from "@/components/ui/badge"
 import { getAssetMaintenanceDetail } from "@/data/maintenance"
 import {
-  AssetLeaseHistory,
   AssetMaintenanceSection,
   AssetOverviewCard,
   AssetSpecificationCard,
-  AssetTransferHistory,
 } from "../_components/AssetDetailSections"
-import { AssetBillingHistory } from "../_components/AssetBillingHistory"
+import MaintenanceModal from "./MaintenanceModal"
 
 type Params = Promise<{ assetId: string }>
 
@@ -40,11 +38,12 @@ export default async function AssetMaintenanceDetailPage({
                 {data.asset.assetCodeName} · {data.asset.categoryName}
               </p>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                Informasi kepemilikan, spesifikasi, sewa, transfer, dan
-                maintenance asset.
+                Informasi kepemilikan, spesifikasi, dan riwayat maintenance
+                asset.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <MaintenanceModal asset={data.asset} />
               {data.asset.condition && (
                 <Badge variant="secondary">
                   Kondisi: {data.asset.condition}
@@ -68,9 +67,6 @@ export default async function AssetMaintenanceDetailPage({
           photos={data.photos}
         />
       </div>
-      <AssetLeaseHistory leases={data.leases} />
-      <AssetBillingHistory billingHistory={data.billingHistory} />
-      <AssetTransferHistory transferHistory={data.transferHistory} />
       <AssetMaintenanceSection maintenanceHistory={data.maintenanceHistory} />
     </main>
   )

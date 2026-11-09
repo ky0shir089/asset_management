@@ -1,24 +1,26 @@
 import { DataTable } from "@/components/ui/data-table"
-import { receivedAssetIndex } from "@/data/received-asset"
+import {
+  receivedAssetIndex,
+  type ListAssetsFilters,
+} from "@/data/received-asset"
 import { columns } from "./column"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { Suspense } from "react"
 import { DataTableSkeleton } from "@/components/data-table-skeleton"
-import SearchBox from "@/components/search-box"
-
+import AssetListFilters from "../../asset/list-asset/_components/AssetListFilters"
 import { getSearchParam, type SearchParamValue } from "@/lib/helper"
 
 const RenderTable = async ({
   currentPage,
   size,
-  query,
+  filters,
 }: {
   currentPage: number
   size: number
-  query?: string
+  filters: ListAssetsFilters
 }) => {
-  const result = await receivedAssetIndex(currentPage, size, query)
+  const result = await receivedAssetIndex(currentPage, size, filters)
   const { data, meta } = result
 
   return <DataTable columns={columns} data={data} meta={meta} />
@@ -30,13 +32,24 @@ export default async function ReceivedAssetPage({
   searchParams: Promise<{
     page?: SearchParamValue
     size?: SearchParamValue
-    q?: SearchParamValue
+    nomorAsset?: SearchParamValue
+    assetCode?: SearchParamValue
+    location?: SearchParamValue
+    user?: SearchParamValue
+    status?: SearchParamValue
   }>
 }) {
   const params = await searchParams
   const currentPage = Number(getSearchParam(params.page) ?? 1)
   const size = Number(getSearchParam(params.size) ?? 10)
-  const query = getSearchParam(params.q) ?? ""
+  const filters: ListAssetsFilters = {
+    nomorAsset: getSearchParam(params.nomorAsset),
+    assetCode: getSearchParam(params.assetCode),
+    location: getSearchParam(params.location),
+    user: getSearchParam(params.user),
+    status: getSearchParam(params.status),
+  }
+  const filterKey = Object.values(filters).join("-")
 
   return (
     <>
@@ -51,13 +64,17 @@ export default async function ReceivedAssetPage({
         </Link>
       </div>
 
-      <SearchBox />
+      <AssetListFilters key={filterKey} />
 
       <Suspense
-        key={`${query}-${currentPage}-${size}`}
-        fallback={<DataTableSkeleton columns={7} />}
+        key={`${filterKey}-${currentPage}-${size}`}
+        fallback={<DataTableSkeleton columns={11} />}
       >
-        <RenderTable query={query} currentPage={currentPage} size={size} />
+        <RenderTable
+          filters={filters}
+          currentPage={currentPage}
+          size={size}
+        />
       </Suspense>
     </>
   )

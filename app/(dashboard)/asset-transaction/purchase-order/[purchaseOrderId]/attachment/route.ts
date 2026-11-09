@@ -9,11 +9,12 @@ type Params = Promise<{ purchaseOrderId: string }>
 export async function GET(_request: Request, { params }: { params: Params }) {
   const { purchaseOrderId } = await params
   const purchaseOrder = await purchaseOrderShow(purchaseOrderId)
-  if (!purchaseOrder.attachment) notFound()
+  const document = purchaseOrder.documents[0]
+  if (!document) notFound()
 
   const file = await readPurchaseOrderAttachment(
     purchaseOrderId,
-    purchaseOrder.attachment
+    document.filePath
   )
   if (!file) notFound()
 

@@ -3,7 +3,10 @@
 import { db } from "@/drizzle/db"
 import { accounts, roleUser, sessions, users } from "@/drizzle/schema"
 import { requireUser } from "@/data/require-user"
-import { authorizeAction } from "@/lib/auth/permission"
+import {
+  authorizeAction,
+  refreshUserSessionPermissions,
+} from "@/lib/auth/permission"
 import { userSchema, userSchemaType } from "@/lib/formSchemas/user-schema"
 import { and, eq } from "drizzle-orm"
 import { hashPassword } from "better-auth/crypto"
@@ -63,6 +66,8 @@ export async function userUpdate(id: string, values: userSchemaType) {
         })
         .where(eq(roleUser.userId, id))
     })
+
+    await refreshUserSessionPermissions(id)
 
     return {
       success: true,

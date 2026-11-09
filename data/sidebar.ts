@@ -26,7 +26,7 @@ export async function getSidebarNavForCurrentUser(): Promise<SidebarModule[]> {
     columns: {
       roleId: true,
     },
-    where: eq(roleUser.userId, user.id),
+    where: and(eq(roleUser.userId, user.id), eq(roleUser.isActive, true)),
   })
 
   const roleIds = userRoles.map((role) => role.roleId)

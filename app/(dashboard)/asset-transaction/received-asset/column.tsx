@@ -7,6 +7,13 @@ import { ColumnDef } from "@tanstack/react-table"
 import { Eye } from "lucide-react"
 import Link from "next/link"
 
+const priceFormatter = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "IDR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+})
+
 export const columns: ColumnDef<receivedAssetIndexType>[] = [
   {
     header: "Asset Number",
@@ -26,6 +33,11 @@ export const columns: ColumnDef<receivedAssetIndexType>[] = [
       row.poDetail?.purchaseOrder?.purchaseRequest?.company?.code ?? "-",
   },
   {
+    header: "Asset Category",
+    accessorFn: (row) =>
+      row.poDetail?.prDetail?.assetCode?.category?.name ?? "-",
+  },
+  {
     header: "Asset Code",
     accessorFn: (row) => row.poDetail?.prDetail?.assetCode?.code ?? "-",
   },
@@ -34,8 +46,23 @@ export const columns: ColumnDef<receivedAssetIndexType>[] = [
     accessorFn: (row) => row.poDetail?.prDetail?.assetCode?.name ?? "-",
   },
   {
+    header: "Harga Beli",
+    accessorFn: (row) => row.poDetail?.price,
+    cell: ({ row }) => (
+      <span className="block text-right tabular-nums">
+        {row.original.poDetail?.price != null
+          ? priceFormatter.format(row.original.poDetail.price)
+          : "-"}
+      </span>
+    ),
+  },
+  {
     header: "Outlet",
     accessorFn: (row) => row.outlet?.name ?? "-",
+  },
+  {
+    header: "Current User",
+    accessorFn: (row) => row.currentUser ?? "-",
   },
   {
     header: "Condition",

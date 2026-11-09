@@ -224,6 +224,7 @@ export default function AssetLeaseForm({
               control={form.control}
               errors={form.formState.errors}
               trigger={form.trigger}
+              setValue={form.setValue}
               categoryItems={categoryItems}
               removeDetail={() => {
                 removeDetail(index)

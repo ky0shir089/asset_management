@@ -8,6 +8,7 @@ import {
   assetSpecValueOptions,
   companyOptions,
 } from "@/data/select"
+import { requirePermission } from "@/lib/auth/permission"
 import { Suspense } from "react"
 import PurchaseRequestForm from "../_components/PurchaseRequestForm"
 
@@ -31,7 +32,9 @@ const RenderForm = async () => {
   )
 }
 
-export default function PurchaseRequestNewPage() {
+export default async function PurchaseRequestNewPage() {
+  await requirePermission("purchase-request:create")
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-center gap-4">

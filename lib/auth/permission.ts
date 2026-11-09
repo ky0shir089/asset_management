@@ -1,11 +1,16 @@
 import "server-only"
 
-import { requireSession } from "@/data/require-user"
-import { db } from "@/drizzle/db"
-import { sessions } from "@/drizzle/schema"
-import { eq } from "drizzle-orm"
+import { requireUser } from "@/data/require-user"
 import { redirect } from "next/navigation"
 import { cache } from "react"
+import { hasPermission } from "./permission-check"
+import { canBypassPermissions, getUserPermissionNames } from "./permission-query"
+export {
+  refreshMenuSessionPermissions,
+  refreshRoleSessionPermissions,
+  refreshUserSessionPermissions,
+  refreshUsersSessionPermissions,
+} from "./permission-query"
 export { getUserPermissionNames } from "./permission-query"
 
 export const UNAUTHORIZED_RESPONSE = {
@@ -14,22 +19,18 @@ export const UNAUTHORIZED_RESPONSE = {
 } as const
 
 export async function getSessionPermissions() {
-  const session = await requireSession()
-
-  const data = await db.query.sessions.findFirst({
-    columns: {
-      permissions: true,
-    },
-    where: eq(sessions.id, session.session.id),
-  })
-
-  return data?.permissions ?? []
+  const user = await requireUser()
+  return getUserPermissionNames(user.id)
 }
 
 export async function can(permissionName: string) {
-  const permissionNames = await getSessionPermissions()
+  const user = await requireUser()
+  const [permissionNames, bypass] = await Promise.all([
+    getUserPermissionNames(user.id),
+    canBypassPermissions(user.id),
+  ])
 
-  return permissionNames.includes(permissionName)
+  return hasPermission(permissionNames, permissionName, bypass)
 }
 
 export const requirePermission = cache(async (permissionName: string) => {

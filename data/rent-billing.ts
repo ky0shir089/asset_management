@@ -2,10 +2,13 @@ import "server-only"
 
 import { db } from "@/drizzle/db"
 import {
+  assetCodes,
   assetDatas,
   assetTransfers,
   companies,
   outlets,
+  poDetails,
+  prDetails,
   rentAssetDetails,
   rentAssets,
   rentInvoiceEvents,
@@ -15,7 +18,7 @@ import {
   users,
 } from "@/drizzle/schema"
 import { can, requirePermission } from "@/lib/auth/permission"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
 import { invoiceIdSchema } from "@/lib/formSchemas/rent-billing-schema"
 import { paginationMeta, paginationParams } from "@/lib/helper"
 import {
@@ -65,17 +68,17 @@ export async function rentInvoiceIndex(
 ) {
   const user = await requireUser()
   await requirePermission(invoiceTablePermission)
-  const canEdit = await can(invoiceEditPermission)
+  const [canEdit, superAdmin, canViewAll] = await Promise.all([
+    can(invoiceEditPermission),
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA"]),
+  ])
   const pagination = paginationParams(currentPage, size)
   const pageSize = pagination.pageSize
   const page = pagination.page
   const search = query?.trim()
   const conditions = []
-  if (
-    user.role !== "Super Administrator" &&
-    user.role !== "Admin GA" &&
-    !canEdit
-  ) {
+  if (!superAdmin && !canViewAll && !canEdit) {
     conditions.push(eq(rentInvoices.createdBy, user.id))
   }
   if (search) {
@@ -238,16 +241,32 @@ export async function rentInvoiceShow(invoiceId: string) {
         rentDetailId: rentInvoiceItems.rentDetailId,
         assetId: rentInvoiceItems.assetId,
         assetNumber: rentInvoiceItems.assetNumber,
+        assetCodeId: assetCodes.id,
+        assetCode: assetCodes.code,
+        assetCodeName: assetCodes.name,
+        rentAmount: rentAssetDetails.amount,
+        serialNumber: assetDatas.serialNumber,
         description: rentInvoiceItems.description,
         itemType: rentInvoiceItems.itemType,
-        billingTiming: rentInvoiceItems.billingTiming,
         quantity: rentInvoiceItems.quantity,
         unitAmount: rentInvoiceItems.unitAmount,
         amount: rentInvoiceItems.amount,
       })
       .from(rentInvoiceItems)
+      .leftJoin(
+        rentAssetDetails,
+        eq(rentInvoiceItems.rentDetailId, rentAssetDetails.id)
+      )
+      .leftJoin(assetDatas, eq(rentInvoiceItems.assetId, assetDatas.id))
+      .leftJoin(poDetails, eq(assetDatas.poDetailId, poDetails.id))
+      .leftJoin(prDetails, eq(poDetails.prDtlId, prDetails.id))
+      .leftJoin(assetCodes, eq(prDetails.assetCodeId, assetCodes.id))
       .where(eq(rentInvoiceItems.invoiceId, invoiceId))
-      .orderBy(asc(rentInvoiceItems.id)),
+      .orderBy(
+        asc(assetCodes.code),
+        asc(rentInvoiceItems.unitAmount),
+        asc(rentInvoiceItems.id)
+      ),
     db
       .select({
         id: rentInvoicePayments.id,
@@ -358,7 +377,11 @@ export async function rentInvoiceHistoryForAsset(assetId: string) {
   if (!invoiceIdSchema.safeParse(assetId).success) notFound()
   const user = await requireUser()
   await requirePermission("received-asset:read")
-  const superAdmin = await isSuperAdmin(user.id)
+  const [superAdmin, hasFullAccessRole, isBranchManager] = await Promise.all([
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA", "Admin IT"]),
+    hasAnyActiveRole(user.id, ["Branch Manager"]),
+  ])
   const result = await db
     .select({
       invoiceId: rentInvoices.id,
@@ -400,7 +423,7 @@ export async function rentInvoiceHistoryForAsset(assetId: string) {
         ? paymentState(row.total, paidAmounts[index] ?? 0, row.dueDate)
         : row.status,
   }))
-  if (superAdmin || user.role === "Admin GA" || user.role === "Admin IT")
+  if (superAdmin || hasFullAccessRole)
     return withPaymentState
   const [asset] = await db
     .select({ outletId: assetDatas.outletId, createdBy: assetDatas.createdBy })
@@ -408,7 +431,7 @@ export async function rentInvoiceHistoryForAsset(assetId: string) {
     .where(eq(assetDatas.id, assetId))
     .limit(1)
   if (!asset) notFound()
-  if (user.role === "Branch Manager" && user.branchId) {
+  if (isBranchManager && user.branchId) {
     const [outlet] = await db
       .select({ branchId: outlets.branchId })
       .from(outlets)

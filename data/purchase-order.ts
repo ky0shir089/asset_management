@@ -3,7 +3,7 @@ import "server-only"
 import { db } from "@/drizzle/db"
 import { purchaseOrders } from "@/drizzle/schema"
 import { requirePermission } from "@/lib/auth/permission"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
 import { paginatedResponse, paginationParams } from "@/lib/helper"
 import { and, count, eq, ilike, or } from "drizzle-orm"
 import { notFound } from "next/navigation"
@@ -16,13 +16,17 @@ export async function purchaseOrderIndex(
 ) {
   const user = await requireUser()
   await requirePermission("purchase-order:browse")
+  const [superAdmin, canViewAll] = await Promise.all([
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA"]),
+  ])
 
   const pagination = paginationParams(currentPage, size)
   const search = query?.trim()
 
   const conditions = []
 
-  if (user.role !== "Super Administrator" && user.role !== "Admin GA") {
+  if (!superAdmin && !canViewAll) {
     conditions.push(eq(purchaseOrders.createdBy, user.id))
   }
 
@@ -108,6 +112,7 @@ export async function purchaseOrderShow(id: string) {
           },
         },
       },
+      documents: true,
       purchaseRequest: {
         columns: {
           id: true,
@@ -149,7 +154,7 @@ export async function purchaseOrderShow(id: string) {
   }
 
   const superAdmin = await isSuperAdmin(user.id)
-  if (!superAdmin && data.createdBy !== user.id) {
+  if (!superAdmin && data.createdBy !== user.id && user.role !== "Admin GA") {
     notFound()
   }
 

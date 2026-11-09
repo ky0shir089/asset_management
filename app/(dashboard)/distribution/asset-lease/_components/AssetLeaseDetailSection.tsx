@@ -22,6 +22,7 @@ import {
   Controller,
   type Control,
   type FieldErrors,
+  type UseFormSetValue,
   type UseFormTrigger,
 } from "react-hook-form"
 import { NumericFormat } from "react-number-format"
@@ -33,6 +34,7 @@ interface AssetLeaseDetailSectionProps {
   control: Control<assetLeaseSchemaType>
   errors: FieldErrors<assetLeaseSchemaType>
   trigger: UseFormTrigger<assetLeaseSchemaType>
+  setValue: UseFormSetValue<assetLeaseSchemaType>
   categoryItems: SearchableSelectOption[]
   removeDetail: () => void
   canRemove: boolean
@@ -43,6 +45,7 @@ export default function AssetLeaseDetailSection({
   control,
   errors,
   trigger,
+  setValue,
   categoryItems,
   removeDetail,
   canRemove,
@@ -50,7 +53,9 @@ export default function AssetLeaseDetailSection({
   const detailErrors = errors.details?.[index]
   const [categoryId, setCategoryId] = useState("")
   const [codeId, setCodeId] = useState("")
-  const [codeItems, setCodeItems] = useState<SearchableSelectOption[]>([])
+  const [codeItems, setCodeItems] = useState<
+    Array<SearchableSelectOption & { defaultAmount: number | null }>
+  >([])
   const [assets, setAssets] = useState<
     Array<{
       id: string
@@ -122,9 +127,10 @@ export default function AssetLeaseDetailSection({
                         return
                       }
                       setCodeItems(
-                        result.data.map(({ id, code, name }) => ({
+                        result.data.map(({ id, code, name, defaultAmount }) => ({
                           value: id,
                           label: `${code} - ${name}`,
+                          defaultAmount,
                         }))
                       )
                     } catch (error) {
@@ -160,6 +166,10 @@ export default function AssetLeaseDetailSection({
                 value={codeId}
                 onValueChange={(value) => {
                   setCodeId(value)
+                  setValue(
+                    `details.${index}.amount`,
+                    codeItems.find((item) => item.value === value)?.defaultAmount ?? 0
+                  )
                   setAssets([])
                   setSelectedAsset(null)
                   field.onChange("")

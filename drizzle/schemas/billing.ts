@@ -30,11 +30,6 @@ export const rentPaymentMethodEnum = pgEnum("rent_payment_method", [
   "OTHER",
 ])
 
-export const rentBillingTimingEnum = pgEnum("rent_billing_timing", [
-  "IN_ADVANCE",
-  "IN_ARREARS",
-])
-
 export const rentInvoices = pgTable(
   "rent_invoices",
   {
@@ -98,7 +93,6 @@ export const rentInvoiceItems = pgTable(
     assetNumber: varchar("asset_number", { length: 255 }),
     description: varchar("description", { length: 255 }).notNull(),
     itemType: varchar("item_type", { length: 32 }).notNull(),
-    billingTiming: rentBillingTimingEnum("billing_timing"),
     quantity: integer("quantity").notNull().default(1),
     unitAmount: integer("unit_amount").notNull().default(0),
     amount: integer("amount").notNull().default(0),

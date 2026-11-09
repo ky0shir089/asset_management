@@ -6,7 +6,6 @@ import Link from "next/link"
 import { Eye } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import MaintenanceModal from "./_components/MaintenanceModal"
 
 const priceFormatter = new Intl.NumberFormat("id-ID", {
   style: "currency",
@@ -53,7 +52,8 @@ export function getColumns(
 
   cols.push({
     header: "User",
-    accessorFn: (row) => row.recipientName ?? "-",
+    accessorFn: (row) =>
+      row.status === "TERSEDIA" ? "-" : (row.recipientName ?? "-"),
   })
 
   if (showSensitiveFields) {
@@ -75,7 +75,6 @@ export function getColumns(
           <Eye className="mr-1 h-3.5 w-3.5" />
           Detail
         </Link>
-        <MaintenanceModal asset={row.original} />
       </div>
     ),
   })

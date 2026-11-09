@@ -72,7 +72,11 @@ export function LoginForm({
         </CardHeader>
 
         <CardContent>
-          <form id="login-form" onSubmit={form.handleSubmit(onSubmit)}>
+          <form
+            id="login-form"
+            data-confirm-submit="false"
+            onSubmit={form.handleSubmit(onSubmit)}
+          >
             <FieldGroup>
               <Controller
                 name="username"

@@ -177,7 +177,6 @@ export async function rentInvoiceCreateDraft(formData: FormData) {
             assetNumber: row.assetNumber,
             description: `Lease · ${row.assetNumber}`.slice(0, 255),
             itemType: "RENT" as const,
-            billingTiming: "IN_ADVANCE" as const,
             quantity: 1,
             unitAmount: amount,
             amount,
@@ -356,7 +355,6 @@ export async function rentInvoiceUpdateDraft(
         quantity: item.quantity,
         unitAmount: item.unitAmount,
         amount: item.quantity * item.unitAmount,
-        billingTiming: item.itemType === "RENT" ? item.billingTiming : null,
       }))
       if (
         items.some(

@@ -9,6 +9,7 @@ import {
   timestamp,
   uniqueIndex,
   varchar,
+  integer,
 } from "drizzle-orm/pg-core"
 import { users } from "./auth-schema"
 import { relations, sql } from "drizzle-orm"
@@ -35,6 +36,7 @@ export const assetCodes = pgTable("asset_codes", {
     .references(() => assetCategories.id, { onDelete: "cascade" }),
   code: varchar("code", { length: 255 }).notNull(),
   name: varchar("name", { length: 255 }).notNull(),
+  defaultAmount: integer("default_amount").default(0),
   createdBy: text("created_by")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),

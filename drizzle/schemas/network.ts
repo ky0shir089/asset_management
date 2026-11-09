@@ -5,6 +5,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   varchar,
 } from "drizzle-orm/pg-core"
 import { users } from "./auth-schema"
@@ -44,23 +45,32 @@ export const branches = pgTable("branches", {
   updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
 })
 
-export const outlets = pgTable("outlets", {
-  id: serialId("id").primaryKey(),
-  branchId: varchar("branchId")
-    .notNull()
-    .references(() => branches.branchId, { onDelete: "cascade" }),
-  outletId: varchar("outlet_id", { length: 255 }).notNull().unique(),
-  name: varchar("name", { length: 255 }).notNull(),
-  isActive: boolean("is_active").default(true),
-  createdBy: text("created_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  updatedBy: text("updated_by").references(() => users.id, {
-    onDelete: "cascade",
-  }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
-})
+export const outlets = pgTable(
+  "outlets",
+  {
+    id: serialId("id").primaryKey(),
+    branchId: varchar("branchId")
+      .notNull()
+      .references(() => branches.branchId, { onDelete: "cascade" }),
+    outletId: varchar("outlet_id", { length: 255 }).notNull(),
+    name: varchar("name", { length: 255 }).notNull(),
+    isActive: boolean("is_active").default(true),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    updatedBy: text("updated_by").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
+  },
+  (table) => [
+    unique("outlets_branch_id_outlet_id_unique").on(
+      table.branchId,
+      table.outletId
+    ),
+  ]
+)
 
 export const companyRelations = relations(companies, ({ many }) => ({
   branches: many(branches),

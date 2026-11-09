@@ -120,15 +120,21 @@ export default async function PurchaseOrderDetailPage({
           <InfoItem label="Status" value={data.status} />
           <InfoItem label="PV No" value={data.pvNo ?? "-"} />
           <InfoItem label="Description" value={data.description} />
-          {data.attachment && (
+          {data.documents.length > 0 && (
             <div className="rounded-md border p-3">
-              <p className="text-sm text-muted-foreground">Attachment</p>
-              <a
-                href={`/asset-transaction/purchase-order/${purchaseOrderId}/attachment`}
-                className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                Download PDF
-              </a>
+              <p className="text-sm text-muted-foreground">Attachments</p>
+              <ul>
+                {data.documents.map((document) => (
+                  <li key={document.id}>
+                    <a
+                      href={`/asset-transaction/purchase-order/${purchaseOrderId}/attachment/${document.id}`}
+                      className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      {document.fileName}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           <InfoItem

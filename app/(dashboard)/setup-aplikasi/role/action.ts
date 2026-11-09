@@ -7,7 +7,10 @@ import {
   permissionRole as permissionRoleTable,
   roles,
 } from "@/drizzle/schema"
-import { authorizeAction } from "@/lib/auth/permission"
+import {
+  authorizeAction,
+  refreshRoleSessionPermissions,
+} from "@/lib/auth/permission"
 import { roleSchema, type roleSchemaType } from "@/lib/formSchemas/role-schema"
 import { eq } from "drizzle-orm"
 
@@ -144,6 +147,8 @@ export async function roleUpdate(id: string, values: roleSchemaType) {
         message: "Role not found",
       }
     }
+
+    await refreshRoleSessionPermissions(id)
 
     return {
       success: true,

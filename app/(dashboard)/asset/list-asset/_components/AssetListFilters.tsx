@@ -65,10 +65,11 @@ export default function AssetListFilters() {
 
   return (
     <form
+      data-confirm-submit="false"
       onSubmit={handleSubmit}
       className="mb-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
     >
-      <div className="space-y-1">
+      <div className="grid grid-rows-[1rem_2rem] gap-1">
         <Label htmlFor="filter-nomorAsset">Nomor Asset</Label>
         <Input
           id="filter-nomorAsset"
@@ -79,7 +80,7 @@ export default function AssetListFilters() {
         />
       </div>
 
-      <div className="space-y-1">
+      <div className="grid grid-rows-[1rem_2rem] gap-1">
         <Label htmlFor="filter-assetCode">Asset Code</Label>
         <Input
           id="filter-assetCode"
@@ -90,7 +91,7 @@ export default function AssetListFilters() {
         />
       </div>
 
-      <div className="space-y-1">
+      <div className="grid grid-rows-[1rem_2rem] gap-1">
         <Label htmlFor="filter-location">Location</Label>
         <Input
           id="filter-location"
@@ -101,7 +102,7 @@ export default function AssetListFilters() {
         />
       </div>
 
-      <div className="space-y-1">
+      <div className="grid grid-rows-[1rem_2rem] gap-1">
         <Label htmlFor="filter-user">User</Label>
         <Input
           id="filter-user"
@@ -112,7 +113,7 @@ export default function AssetListFilters() {
         />
       </div>
 
-      <div className="space-y-1">
+      <div className="grid grid-rows-[1rem_2rem] gap-1">
         <Label htmlFor="filter-status">Status</Label>
         <Select
           name="status"
@@ -120,7 +121,7 @@ export default function AssetListFilters() {
           key={`status-${currentStatus}`}
           disabled={isPending}
         >
-          <SelectTrigger id="filter-status" className="w-full">
+          <SelectTrigger id="filter-status" className="w-full h-8">
             <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent align="start">

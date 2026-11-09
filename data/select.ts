@@ -1,5 +1,6 @@
 import { db } from "@/drizzle/db"
 import { requireUser } from "./require-user"
+import { requirePermission } from "@/lib/auth/permission"
 import { and, asc, count, eq, inArray, isNotNull, ne, sql } from "drizzle-orm"
 import {
   assetDatas,
@@ -354,6 +355,7 @@ export type supplierOptionType = Awaited<ReturnType<typeof supplierOptions>>[0]
 
 export async function supplierAccountOptions(supplierId: string) {
   await requireUser()
+  await requirePermission("purchase-order:read")
 
   return db.query.supplierAccounts.findMany({
     where: eq(supplierAccounts.supplierId, supplierId),

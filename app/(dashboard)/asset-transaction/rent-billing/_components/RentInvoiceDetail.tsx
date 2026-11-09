@@ -3,13 +3,10 @@
 import { BackButton } from "@/components/back-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Download } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
   Select,
   SelectContent,
@@ -29,7 +26,7 @@ import type { rentInvoiceDetail } from "@/data/rent-billing"
 import { NumericFormat } from "react-number-format"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { useRef, useState, useTransition } from "react"
+import { Fragment, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import {
   rentInvoiceCancel,
@@ -40,6 +37,14 @@ import {
 
 type Invoice = NonNullable<rentInvoiceDetail>
 type DraftItem = Invoice["items"][number]
+type EditableItem = Omit<
+  DraftItem,
+  "assetCodeId" | "assetCode" | "assetCodeName"
+> & {
+  assetCodeId?: string | null
+  assetCode?: string | null
+  assetCodeName?: string | null
+}
 const money = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -54,7 +59,7 @@ const dateLabel = (value: string) =>
 export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [items, setItems] = useState<DraftItem[]>(invoice.items)
+  const [items, setItems] = useState<EditableItem[]>(invoice.items)
   const [vatRate, setVatRate] = useState(invoice.vatRate)
   const [withholdingRate, setWithholdingRate] = useState(
     invoice.withholdingRate
@@ -80,6 +85,39 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
   const [additionalDescription, setAdditionalDescription] = useState("")
   const [additionalAmount, setAdditionalAmount] = useState("")
   const canEdit = invoice.canEdit && invoice.status === "DRAFT"
+  const itemGroups = items.reduce<
+    Array<{
+      key: string
+      label: string | null
+      amount: number | null
+      quantity: number
+      totalAmount: number
+      items: Array<{ item: EditableItem; index: number }>
+    }>
+  >((groups, item, index) => {
+    const isRentGroup = item.itemType === "RENT" && item.assetCodeId !== null
+    const key = isRentGroup
+      ? `${item.assetCode}:${item.rentAmount}`
+      : `${item.id}:${index}`
+    const group = isRentGroup
+      ? groups.find((candidate) => candidate.key === key)
+      : undefined
+    if (group) {
+      group.quantity += item.quantity
+      group.totalAmount += item.quantity * (item.rentAmount ?? 0)
+      group.items.push({ item, index })
+    } else {
+      groups.push({
+        key,
+        label: isRentGroup ? `${item.assetCode} - ${item.assetCodeName}` : null,
+        amount: isRentGroup ? item.rentAmount : null,
+        quantity: item.quantity,
+        totalAmount: isRentGroup ? item.quantity * (item.rentAmount ?? 0) : 0,
+        items: [{ item, index }],
+      })
+    }
+    return groups
+  }, [])
   const subtotal = items.reduce(
     (total, item) => total + item.quantity * item.unitAmount,
     0
@@ -141,10 +179,14 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
       ...current,
       {
         id: `new-${Date.now()}`,
-        billingTiming: null,
         rentDetailId: null,
         assetId: null,
         assetNumber: null,
+        rentAmount: null,
+        serialNumber: null,
+        assetCodeId: null,
+        assetCode: null,
+        assetCodeName: null,
         description,
         itemType: "ADDITIONAL",
         quantity: 1,
@@ -167,7 +209,6 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
           id,
           description,
           itemType,
-          billingTiming,
           rentDetailId,
           assetId,
           quantity,
@@ -176,7 +217,6 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
           id: id.startsWith("new-") ? undefined : id,
           description,
           itemType,
-          billingTiming: itemType === "RENT" ? billingTiming : null,
           rentDetailId,
           assetId,
           quantity,
@@ -214,8 +254,7 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
       "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
     PARTIALLY_PAID:
       "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-    PAID:
-      "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
+    PAID: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
     CANCELLED:
       "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
   }
@@ -243,6 +282,22 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
             {dateLabel(invoice.periodStart)} – {dateLabel(invoice.periodEnd)} ·
             Due {dateLabel(invoice.dueDate)}
           </p>
+          {invoice.status !== "DRAFT" && invoice.status !== "CANCELLED" && (
+            <Button
+              variant="outline"
+              className="mt-3 min-h-11 gap-2"
+              nativeButton={false}
+              render={
+                <a
+                  href={`/asset-transaction/rent-billing/${invoice.id}/pdf`}
+                  aria-label={`Download invoice ${invoice.invoiceNo ?? invoice.id} as PDF`}
+                />
+              }
+            >
+              <Download aria-hidden="true" />
+              Download PDF
+            </Button>
+          )}
         </div>
         <Badge
           variant="outline"
@@ -263,7 +318,7 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
           <h2 id="cancellation-reason-heading" className="font-semibold">
             Cancellation reason
           </h2>
-          <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+          <p className="text-sm whitespace-pre-wrap text-muted-foreground">
             {invoice.cancelReason}
           </p>
         </section>
@@ -289,12 +344,10 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Asset</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Timing</TableHead>
-                <TableHead className="text-right">Qty</TableHead>
+                <TableHead>Asset code</TableHead>
+                <TableHead className="text-right">Total qty</TableHead>
                 <TableHead className="text-right">Rate</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
+                <TableHead className="text-right">Total amount</TableHead>
                 {canEdit && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -303,126 +356,108 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item, index) => (
-                <TableRow key={item.id}>
-                  <TableCell>{item.assetNumber ?? "—"}</TableCell>
-                  <TableCell className="min-w-52 whitespace-normal">
-                    {canEdit && item.itemType === "ADDITIONAL" ? (
-                      <Input
-                        aria-label="Additional item description"
-                        value={item.description}
-                        onChange={(event) =>
-                          setItems((current) =>
-                            current.map((line, lineIndex) =>
-                              lineIndex === index
-                                ? { ...line, description: event.target.value }
-                                : line
-                            )
-                          )
-                        }
-                      />
-                    ) : (
-                      item.description
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {canEdit && item.itemType === "RENT" ? (
-                      <Select
-                        value={item.billingTiming ?? "IN_ADVANCE"}
-                        onValueChange={(value) =>
-                          setItems((current) =>
-                            current.map((line, lineIndex) =>
-                              lineIndex === index
-                                ? {
-                                    ...line,
-                                    billingTiming: value as
-                                      | "IN_ADVANCE"
-                                      | "IN_ARREARS",
-                                  }
-                                : line
-                            )
-                          )
-                        }
-                      >
-                        <SelectTrigger
-                          aria-label="Billing timing"
-                          className="w-36"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="IN_ADVANCE">In advance</SelectItem>
-                          <SelectItem value="IN_ARREARS">In arrears</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    ) : item.billingTiming === "IN_ARREARS" ? (
-                      "In arrears"
-                    ) : item.billingTiming === "IN_ADVANCE" ? (
-                      "In advance"
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {item.quantity}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {canEdit && item.itemType === "ADDITIONAL" ? (
-                      <NumericFormat
-                        customInput={Input}
-                        thousandSeparator="."
-                        decimalSeparator=","
-                        decimalScale={0}
-                        allowNegative={false}
-                        isAllowed={({ floatValue }) =>
-                          floatValue === undefined ||
-                          floatValue <= 2_000_000_000
-                        }
-                        aria-label="Additional item amount"
-                        className="min-w-32 text-right"
-                        value={item.unitAmount}
-                        onValueChange={({ floatValue }) =>
-                          setItems((current) =>
-                            current.map((line, lineIndex) =>
-                              lineIndex === index
-                                ? {
-                                    ...line,
-                                    unitAmount: floatValue ?? 0,
-                                    amount: floatValue ?? 0,
-                                  }
-                                : line
-                            )
-                          )
-                        }
-                      />
-                    ) : (
-                      money.format(item.unitAmount)
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {money.format(item.quantity * item.unitAmount)}
-                  </TableCell>
-                  {canEdit && (
-                    <TableCell>
-                      {item.itemType !== "RENT" && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            setItems((current) =>
-                              current.filter(
-                                (_, lineIndex) => lineIndex !== index
-                              )
-                            )
-                          }
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </TableCell>
+              {itemGroups.map((group) => (
+                <Fragment key={group.key}>
+                  {group.label ? (
+                    <TableRow>
+                      <TableCell>{group.label}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {group.quantity}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {money.format(group.amount ?? 0)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {money.format(group.totalAmount)}
+                      </TableCell>
+                      {canEdit && <TableCell />}
+                    </TableRow>
+                  ) : (
+                    group.items.map(({ item, index }) => (
+                      <TableRow key={item.id}>
+                        <TableCell className="min-w-52 whitespace-normal">
+                          {canEdit ? (
+                            <Input
+                              aria-label="Additional item description"
+                              value={item.description}
+                              onChange={(event) =>
+                                setItems((current) =>
+                                  current.map((line, lineIndex) =>
+                                    lineIndex === index
+                                      ? {
+                                          ...line,
+                                          description: event.target.value,
+                                        }
+                                      : line
+                                  )
+                                )
+                              }
+                            />
+                          ) : (
+                            item.description
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {item.quantity}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {canEdit ? (
+                            <NumericFormat
+                              customInput={Input}
+                              thousandSeparator="."
+                              decimalSeparator=","
+                              decimalScale={0}
+                              allowNegative={false}
+                              isAllowed={({ floatValue }) =>
+                                floatValue === undefined ||
+                                floatValue <= 2_000_000_000
+                              }
+                              aria-label="Additional item amount"
+                              className="min-w-32 text-right"
+                              value={item.unitAmount}
+                              onValueChange={({ floatValue }) =>
+                                setItems((current) =>
+                                  current.map((line, lineIndex) =>
+                                    lineIndex === index
+                                      ? {
+                                          ...line,
+                                          unitAmount: floatValue ?? 0,
+                                          amount: floatValue ?? 0,
+                                        }
+                                      : line
+                                  )
+                                )
+                              }
+                            />
+                          ) : (
+                            money.format(item.unitAmount)
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {money.format(item.quantity * item.unitAmount)}
+                        </TableCell>
+                        {canEdit && (
+                          <TableCell>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setItems((current) =>
+                                  current.filter(
+                                    (_, lineIndex) => lineIndex !== index
+                                  )
+                                )
+                              }
+                            >
+                              Remove
+                            </Button>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))
                   )}
-                </TableRow>
+                </Fragment>
               ))}
             </TableBody>
           </Table>

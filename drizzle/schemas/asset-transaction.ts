@@ -1,4 +1,5 @@
 import {
+  bigserial,
   date,
   index,
   integer,
@@ -115,7 +116,6 @@ export const purchaseOrders = pgTable(
     totalAmount: integer("total_amount").default(0),
     totalCost: integer("total_cost").default(0),
     pvNo: varchar("pv_no", { length: 255 }),
-    attachment: varchar("attachment", { length: 255 }),
     status: varchar("status", { length: 255 }).notNull().default("NEW"),
     createdBy: text("created_by")
       .notNull()
@@ -128,6 +128,23 @@ export const purchaseOrders = pgTable(
   },
   (table) => [uniqueIndex("purchase_orders_po_no_unique").on(table.poNo)]
 )
+
+export const purchaseOrderDoc = pgTable("po_docs", {
+  id: bigserial({ mode: "number" }).primaryKey(),
+  poId: integerId("po_id")
+    .notNull()
+    .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  filePath: varchar("file_path", { length: 255 }).notNull(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  updatedBy: text("updated_by").references(() => users.id, {
+    onDelete: "cascade",
+  }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
+})
 
 export const poDetails = pgTable("po_details", {
   id: serialId("id").primaryKey(),
@@ -279,7 +296,23 @@ export const purchaseOrdersRelations = relations(
       relationName: "purchaseOrderCreator",
     }),
     details: many(poDetails),
+    documents: many(purchaseOrderDoc),
     receivedAssets: many(assetDatas),
+  })
+)
+
+export const purchaseOrderDocRelations = relations(
+  purchaseOrderDoc,
+  ({ one }) => ({
+    purchaseOrder: one(purchaseOrders, {
+      fields: [purchaseOrderDoc.poId],
+      references: [purchaseOrders.id],
+    }),
+    creator: one(users, {
+      fields: [purchaseOrderDoc.createdBy],
+      references: [users.id],
+      relationName: "purchaseOrderDocCreator",
+    }),
   })
 )
 

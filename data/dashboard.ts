@@ -16,8 +16,11 @@ import {
   rentAssets,
   users,
 } from "@/drizzle/schema"
-import { getSessionPermissions } from "@/lib/auth/permission"
-import { isSuperAdmin } from "@/lib/auth/permission-query"
+import {
+  canBypassPermissions,
+  getUserPermissionNames,
+  isSuperAdmin,
+} from "@/lib/auth/permission-query"
 import { and, asc, desc, eq, isNull, sql, type SQLWrapper } from "drizzle-orm"
 import { z } from "zod"
 import { requireUser } from "./require-user"
@@ -192,25 +195,32 @@ const companyOptionColumns = {
 }
 
 export async function getDashboardData(input: DashboardFilterInput = {}) {
-  const [user, permissionNames] = await Promise.all([
-    requireUser(),
-    getSessionPermissions(),
+  const user = await requireUser()
+  const [permissionNames, superAdmin, bypass] = await Promise.all([
+    getUserPermissionNames(user.id),
+    isSuperAdmin(user.id),
+    canBypassPermissions(user.id),
   ])
-  const superAdmin = await isSuperAdmin(user.id)
   const permissions = new Set(permissionNames)
 
-  const canBrowseInventory = permissions.has("received-asset:browse")
-  const canBrowsePurchaseRequests = permissions.has("purchase-request:browse")
-  const canBrowsePurchaseOrders = permissions.has("purchase-order:browse")
+  const canBrowseInventory =
+    bypass || permissions.has("received-asset:browse")
+  const canBrowsePurchaseRequests =
+    bypass || permissions.has("purchase-request:browse")
+  const canBrowsePurchaseOrders =
+    bypass || permissions.has("purchase-order:browse")
   const canApprovePurchaseRequests =
-    permissions.has("purchase-request:read") &&
-    permissions.has("purchase-request:update")
+    bypass ||
+    (permissions.has("purchase-request:read") &&
+      permissions.has("purchase-request:update"))
   const canApproveLeases =
-    permissions.has("asset-lease:browse") &&
-    permissions.has("asset-lease:read") &&
-    permissions.has("asset-lease:update")
-  const canBrowseTransfers = permissions.has("asset-transfer:browse")
-  const canReadTransfers = permissions.has("asset-transfer:read")
+    bypass ||
+    (permissions.has("asset-lease:browse") &&
+      permissions.has("asset-lease:read") &&
+      permissions.has("asset-lease:update"))
+  const canBrowseTransfers =
+    bypass || permissions.has("asset-transfer:browse")
+  const canReadTransfers = bypass || permissions.has("asset-transfer:read")
   const inventoryScope = superAdmin
     ? undefined
     : eq(assetDatas.createdBy, user.id)

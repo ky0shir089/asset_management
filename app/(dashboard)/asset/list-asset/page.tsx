@@ -6,6 +6,7 @@ import AssetListFilters from "./_components/AssetListFilters"
 
 import { getSearchParam, type SearchParamValue } from "@/lib/helper"
 import { requireUser } from "@/data/require-user"
+import { hasAnyActiveRole, isSuperAdmin } from "@/lib/auth/permission-query"
 
 const RenderTable = async ({
   currentPage,
@@ -44,10 +45,11 @@ export default async function ListAssetsPage({
   }>
 }) {
   const user = await requireUser()
-  const showSensitiveFields =
-    user.role === "Super Administrator" ||
-    user.role === "Admin GA" ||
-    user.role === "Admin IT"
+  const [superAdmin, hasSensitiveRole] = await Promise.all([
+    isSuperAdmin(user.id),
+    hasAnyActiveRole(user.id, ["Admin GA", "Admin IT"]),
+  ])
+  const showSensitiveFields = superAdmin || hasSensitiveRole
 
   const params = await searchParams
   const currentPage = Number(getSearchParam(params.page) ?? 1)

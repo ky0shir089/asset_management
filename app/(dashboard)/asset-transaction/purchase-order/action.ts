@@ -5,6 +5,7 @@ import { db } from "@/drizzle/db"
 import {
   purchaseOrders,
   poDetails,
+  purchaseOrderDoc,
   purchaseRequests,
   prDetails,
   suppliers,
@@ -17,7 +18,7 @@ import {
   purchaseOrderSchema,
   purchaseOrderSchemaType,
 } from "@/lib/formSchemas/purchase-order-schema"
-import { and, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, eq, ilike, inArray, ne, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import {
   cleanupPurchaseOrderAttachment,
@@ -252,8 +253,55 @@ async function validatePurchaseOrderPayload(
   return { success: true }
 }
 
-export async function purchaseOrderStore(values: purchaseOrderSchemaType) {
+function getPurchaseOrderAttachments(formData: FormData) {
+  const entries = formData.getAll("attachments")
+  const files = entries.filter(
+    (entry): entry is File => entry instanceof File && entry.size > 0
+  )
+  if (files.length !== entries.length) {
+    return { success: false as const, message: "Invalid attachment" }
+  }
+  if (files.some((file) => file.name.length > 255)) {
+    return {
+      success: false as const,
+      message: "Filename cannot exceed 255 characters",
+    }
+  }
+  if (
+    files.some(
+      (file) =>
+        file.type !== "application/pdf" ||
+        !file.name.toLowerCase().endsWith(".pdf")
+    )
+  ) {
+    return { success: false as const, message: "Attachment must be a PDF" }
+  }
+  if (files.some((file) => file.size > MAX_PO_ATTACHMENT_SIZE_BYTES)) {
+    return {
+      success: false as const,
+      message: `Each attachment must be no larger than ${MAX_PO_ATTACHMENT_SIZE_MB} MB`,
+    }
+  }
+  if (files.reduce((total, file) => total + file.size, 0) > 100 * 1024 * 1024) {
+    return {
+      success: false as const,
+      message: "Combined attachments exceed 100 MB limit",
+    }
+  }
+
+  return { success: true as const, files }
+}
+
+export async function purchaseOrderStore(
+  values: purchaseOrderSchemaType,
+  formData: FormData
+) {
   const user = await requireUser()
+  const attachmentResult = getPurchaseOrderAttachments(formData)
+  if (!attachmentResult.success) return attachmentResult
+  const attachments = attachmentResult.files
+  const savedAttachments: { poId: string; path: string }[] = []
+  let committed = false
 
   try {
     const permission = await authorizeAction("purchase-order:create")
@@ -330,9 +378,23 @@ export async function purchaseOrderStore(values: purchaseOrderSchemaType) {
         })
       }
 
+      for (const attachment of attachments) {
+        const saved = await savePurchaseOrderAttachment(
+          String(po.id),
+          attachment
+        )
+        savedAttachments.push({ poId: String(po.id), path: saved.path })
+        await tx.insert(purchaseOrderDoc).values({
+          poId: po.id,
+          fileName: attachment.name,
+          filePath: saved.path,
+          createdBy: user.id,
+        })
+      }
+
       await syncPrPoStatus(tx, validation.data.prId)
     })
-
+    committed = true
     revalidatePath("/asset-transaction/purchase-order")
     revalidatePath("/asset-transaction/purchase-request")
 
@@ -341,6 +403,13 @@ export async function purchaseOrderStore(values: purchaseOrderSchemaType) {
       message: "Purchase order created successfully",
     }
   } catch (error) {
+    if (!committed) {
+      await Promise.all(
+        savedAttachments.map(({ poId, path }) =>
+          cleanupPurchaseOrderAttachment(poId, path)
+        )
+      )
+    }
     console.log(error)
     return {
       success: false,
@@ -355,17 +424,9 @@ export async function purchaseOrderUpdate(
   formData: FormData
 ) {
   const user = await requireUser()
-  const attachmentEntry = formData.get("attachment")
-  if (attachmentEntry !== null && !(attachmentEntry instanceof File)) {
-    return { success: false, message: "Invalid attachment" }
-  }
-  if (attachmentEntry instanceof File && attachmentEntry.size === 0) {
-    return { success: false, message: "Attachment cannot be empty" }
-  }
-  const attachment =
-    attachmentEntry instanceof File && attachmentEntry.size > 0
-      ? attachmentEntry
-      : undefined
+  const attachmentResult = getPurchaseOrderAttachments(formData)
+  if (!attachmentResult.success) return attachmentResult
+  const attachments = attachmentResult.files
 
   try {
     const permission = await authorizeAction("purchase-order:update")
@@ -382,8 +443,8 @@ export async function purchaseOrderUpdate(
         prId: true,
         status: true,
         createdBy: true,
-        attachment: true,
       },
+      with: { documents: true },
     })
 
     if (!existing) {
@@ -401,18 +462,6 @@ export async function purchaseOrderUpdate(
       }
     }
 
-    if (attachment && attachment.size > 0) {
-      if (attachment.type !== "application/pdf") {
-        return { success: false, message: "Attachment must be a PDF" }
-      }
-      if (attachment.size > MAX_PO_ATTACHMENT_SIZE_BYTES) {
-        return {
-          success: false,
-          message: `Attachment exceeds ${MAX_PO_ATTACHMENT_SIZE_MB} MB limit`,
-        }
-      }
-    }
-
     if (existing.status !== "NEW") {
       const pvNoValidation = purchaseOrderSchema.shape.pvNo.safeParse(
         (values as { pvNo?: unknown }).pvNo
@@ -421,45 +470,58 @@ export async function purchaseOrderUpdate(
         return { success: false, message: "Invalid PV No" }
       }
 
-      if (attachment) {
-        const saved = await savePurchaseOrderAttachment(id, attachment)
+      if (attachments.length) {
+        const savedAttachments: { name: string; path: string }[] = []
         let updated: boolean
         try {
-          const [result] = await db
-            .update(purchaseOrders)
-            .set({
-              pvNo: pvNoValidation.data || null,
-              attachment: saved.path,
-              updatedBy: user.id,
-            })
-            .where(
-              and(
-                eq(purchaseOrders.id, id),
-                ne(purchaseOrders.status, "NEW"),
-                existing.attachment
-                  ? eq(purchaseOrders.attachment, existing.attachment)
-                  : isNull(purchaseOrders.attachment)
+          for (const file of attachments) {
+            const saved = await savePurchaseOrderAttachment(id, file)
+            savedAttachments.push({ name: file.name, path: saved.path })
+          }
+          updated = await db.transaction(async (tx) => {
+            const [result] = await tx
+              .update(purchaseOrders)
+              .set({ pvNo: pvNoValidation.data || null, updatedBy: user.id })
+              .where(
+                and(eq(purchaseOrders.id, id), ne(purchaseOrders.status, "NEW"))
               )
+              .returning({ id: purchaseOrders.id })
+            if (!result) return false
+
+            await tx.insert(purchaseOrderDoc).values(
+              savedAttachments.map((file) => ({
+                poId: id,
+                fileName: file.name,
+                filePath: file.path,
+                createdBy: user.id,
+                updatedBy: user.id,
+              }))
             )
-            .returning({ id: purchaseOrders.id })
-          updated = Boolean(result)
+            await syncPrPoStatus(tx, existing.prId)
+            return true
+          })
         } catch (error) {
-          await cleanupPurchaseOrderAttachment(id, saved.path)
+          await Promise.all(
+            savedAttachments.map((file) =>
+              cleanupPurchaseOrderAttachment(id, file.path)
+            )
+          )
           throw error
         }
 
         if (!updated) {
-          await cleanupPurchaseOrderAttachment(id, saved.path)
+          await Promise.all(
+            savedAttachments.map((file) =>
+              cleanupPurchaseOrderAttachment(id, file.path)
+            )
+          )
           return {
             success: false,
             message: "Purchase order status changed. Reload and try again.",
           }
         }
-        if (existing.attachment) {
-          await cleanupPurchaseOrderAttachment(id, existing.attachment)
-        }
         revalidatePath(`/asset-transaction/purchase-order/${id}`)
-        return { success: true, message: "Purchase order attachment updated" }
+        return { success: true, message: "Purchase order attachments added" }
       }
 
       const [updated] = await db
@@ -530,10 +592,20 @@ export async function purchaseOrderUpdate(
       }
     }
 
-    const savedAttachment =
-      attachment && attachment.size > 0
-        ? await savePurchaseOrderAttachment(id, attachment)
-        : undefined
+    const savedAttachments: { name: string; path: string }[] = []
+    try {
+      for (const file of attachments) {
+        const saved = await savePurchaseOrderAttachment(id, file)
+        savedAttachments.push({ name: file.name, path: saved.path })
+      }
+    } catch (error) {
+      await Promise.all(
+        savedAttachments.map((file) =>
+          cleanupPurchaseOrderAttachment(id, file.path)
+        )
+      )
+      throw error
+    }
 
     let updated = false
     try {
@@ -556,23 +628,28 @@ export async function purchaseOrderUpdate(
             totalQuantity,
             totalAmount,
             totalCost: totalAmount + (validation.data.shippingCost ?? 0),
-            ...(savedAttachment && { attachment: savedAttachment.path }),
             updatedBy: user.id,
           })
           .where(
-            and(
-              eq(purchaseOrders.id, id),
-              eq(purchaseOrders.status, "NEW"),
-              existing.attachment
-                ? eq(purchaseOrders.attachment, existing.attachment)
-                : isNull(purchaseOrders.attachment)
-            )
+            and(eq(purchaseOrders.id, id), eq(purchaseOrders.status, "NEW"))
           )
           .returning({ id: purchaseOrders.id })
 
         if (!updatedPo) return false
 
         await tx.delete(poDetails).where(eq(poDetails.poId, id))
+
+        if (savedAttachments.length) {
+          await tx.insert(purchaseOrderDoc).values(
+            savedAttachments.map((file) => ({
+              poId: id,
+              fileName: file.name,
+              filePath: file.path,
+              createdBy: user.id,
+              updatedBy: user.id,
+            }))
+          )
+        }
 
         for (const d of details) {
           await tx.insert(poDetails).values({
@@ -589,24 +666,24 @@ export async function purchaseOrderUpdate(
         return true
       })
     } catch (error) {
-      if (savedAttachment) {
-        await cleanupPurchaseOrderAttachment(id, savedAttachment.path)
-      }
+      await Promise.all(
+        savedAttachments.map((file) =>
+          cleanupPurchaseOrderAttachment(id, file.path)
+        )
+      )
       throw error
     }
 
     if (!updated) {
-      if (savedAttachment) {
-        await cleanupPurchaseOrderAttachment(id, savedAttachment.path)
-      }
+      await Promise.all(
+        savedAttachments.map((file) =>
+          cleanupPurchaseOrderAttachment(id, file.path)
+        )
+      )
       return {
         success: false,
         message: "Purchase order status changed. Reload and try again.",
       }
-    }
-
-    if (savedAttachment && existing.attachment) {
-      await cleanupPurchaseOrderAttachment(id, existing.attachment)
     }
 
     revalidatePath("/asset-transaction/purchase-order")

@@ -11,42 +11,48 @@ export const invoicePeriodSchema = z.object({
   year: z.coerce.number().int().min(2000).max(2200),
 })
 
-export const invoiceDraftSchema = z.object({
-  dueDate: dateSchema,
-  vatRate: rateSchema,
-  withholdingRate: rateSchema,
-  depositDeduction: moneySchema,
-  items: z
-    .array(
-      z.object({
-        id: integerIdStringSchema.optional(),
-        description: z.string().trim().min(1).max(255),
-        itemType: z.enum(["RENT", "ADDITIONAL"]),
-        billingTiming: z.enum(["IN_ADVANCE", "IN_ARREARS"]).nullable(),
-        rentDetailId: integerIdStringSchema.nullable(),
-        assetId: integerIdStringSchema.nullable(),
-        quantity: z.coerce.number().int().min(1).max(1_000_000),
-        unitAmount: z.coerce.number().int().min(0).max(2_000_000_000),
-      })
-    )
-    .min(1)
-    .max(500),
-}).superRefine((invoice, ctx) => {
-  const rentDetailIds = new Set<string>()
-  invoice.items.forEach((item, index) => {
-    if (item.itemType !== "RENT") return
-    if (!item.rentDetailId) {
-      ctx.addIssue({ code: "custom", path: ["items", index, "rentDetailId"], message: "Rental item must reference a lease detail" })
-    }
-    if (!item.billingTiming) {
-      ctx.addIssue({ code: "custom", path: ["items", index, "billingTiming"], message: "Choose billing timing for each rental item" })
-    }
-    if (item.rentDetailId && rentDetailIds.has(item.rentDetailId)) {
-      ctx.addIssue({ code: "custom", path: ["items", index, "rentDetailId"], message: "Lease detail appears more than once" })
-    }
-    if (item.rentDetailId) rentDetailIds.add(item.rentDetailId)
+export const invoiceDraftSchema = z
+  .object({
+    dueDate: dateSchema,
+    vatRate: rateSchema,
+    withholdingRate: rateSchema,
+    depositDeduction: moneySchema,
+    items: z
+      .array(
+        z.object({
+          id: integerIdStringSchema.optional(),
+          description: z.string().trim().min(1).max(255),
+          itemType: z.enum(["RENT", "ADDITIONAL"]),
+          rentDetailId: integerIdStringSchema.nullable(),
+          assetId: integerIdStringSchema.nullable(),
+          quantity: z.coerce.number().int().min(1).max(1_000_000),
+          unitAmount: z.coerce.number().int().min(0).max(2_000_000_000),
+        })
+      )
+      .min(1)
+      .max(500),
   })
-})
+  .superRefine((invoice, ctx) => {
+    const rentDetailIds = new Set<string>()
+    invoice.items.forEach((item, index) => {
+      if (item.itemType !== "RENT") return
+      if (!item.rentDetailId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", index, "rentDetailId"],
+          message: "Rental item must reference a lease detail",
+        })
+      }
+      if (item.rentDetailId && rentDetailIds.has(item.rentDetailId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", index, "rentDetailId"],
+          message: "Lease detail appears more than once",
+        })
+      }
+      if (item.rentDetailId) rentDetailIds.add(item.rentDetailId)
+    })
+  })
 
 export const invoiceIdSchema = integerIdStringSchema
 
@@ -64,9 +70,19 @@ export const invoicePaymentSchema = z.object({
   proof: z
     .instanceof(File)
     .optional()
-    .refine((file) => !file || file.size <= 1_048_576, "Proof file must be at most 1 MB")
     .refine(
-      (file) => !file || new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]).has(file.type),
+      (file) => !file || file.size <= 1_048_576,
+      "Proof file must be at most 1 MB"
+    )
+    .refine(
+      (file) =>
+        !file ||
+        new Set([
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "application/pdf",
+        ]).has(file.type),
       "Proof must be JPEG, PNG, WebP, or PDF"
     ),
 })

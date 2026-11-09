@@ -11,20 +11,40 @@ import {
 import { eq } from "drizzle-orm"
 
 const komputerDefaultAssetSpecNames = [
-  "Merk",
-  "Tipe",
-  "Processor",
-  "RAM",
-  "Storage",
-  "Keterangan",
-]
+  {
+    name: "Merk",
+    type: "SELECT" as const,
+    dataTable: "asset_brands",
+    createable: true,
+  },
+  { name: "Tipe" },
+  {
+    name: "Processor",
+    type: "SELECT" as const,
+    dataTable: "processors",
+    createable: true,
+  },
+  {
+    name: "RAM",
+    type: "SELECT" as const,
+    dataTable: "rams",
+    createable: true,
+  },
+  {
+    name: "Storage",
+    type: "SELECT" as const,
+    dataTable: "storages",
+    createable: true,
+  },
+  { name: "Keterangan" },
+] as const
 
 const defaultAssetSpecNames = ["Merk", "Tipe", "Keterangan"]
 
 function getDefaultAssetSpecNames(categoryName: string) {
   return categoryName === "Komputer"
     ? komputerDefaultAssetSpecNames
-    : defaultAssetSpecNames
+    : defaultAssetSpecNames.map((name) => ({ name }))
 }
 
 function isUniqueViolation(error: unknown) {
@@ -71,9 +91,9 @@ export async function assetCodeStore(values: assetCodeSchemaType) {
         .returning({ id: assetCodes.id })
 
       await tx.insert(assetSpecs).values(
-        getDefaultAssetSpecNames(category.name).map((name) => ({
+        getDefaultAssetSpecNames(category.name).map((spec) => ({
           codeId: createdAssetCode.id,
-          name,
+          ...spec,
           isRequired: true,
           createdBy: user.id,
         }))

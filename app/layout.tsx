@@ -4,6 +4,7 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/sonner"
+import { FormSubmitConfirmation } from "@/components/form-submit-confirmation"
 import { Metadata } from "next"
 
 const roboto = Roboto({ subsets: ["latin"], variable: "--font-sans" })
@@ -25,7 +26,10 @@ export default function RootLayout({
       className={cn("antialiased", "font-sans", roboto.variable)}
     >
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {children}
+          <FormSubmitConfirmation />
+        </ThemeProvider>
         <Toaster position="top-center" richColors />
       </body>
     </html>

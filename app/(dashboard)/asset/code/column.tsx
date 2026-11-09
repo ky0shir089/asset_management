@@ -20,6 +20,15 @@ export const columns: ColumnDef<assetCodeIndexType>[] = [
     accessorKey: "name",
   },
   {
+    header: () => <div className="text-right tabular-nums">Amount</div>,
+    accessorKey: "defaultAmount",
+    cell: ({ row }) => (
+      <div className="text-right tabular-nums">
+        {(row.original.defaultAmount ?? 0).toLocaleString("id-ID")}
+      </div>
+    ),
+  },
+  {
     header: "Action",
     cell: ({ row }) => (
       <Link

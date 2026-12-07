@@ -302,6 +302,13 @@
       "when": 1793346512931,
       "tag": "0042_add_po_doc_file_name",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794469549154,
+      "tag": "0043_allow_multiple_rent_invoices_per_period",
+      "breakpoints": true
     }
   ]
 }

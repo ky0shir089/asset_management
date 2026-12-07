@@ -11,9 +11,9 @@ export async function GET(_request: Request, { params }: { params: Params }) {
   const purchaseOrder = await purchaseOrderShow(purchaseOrderId)
   const document = purchaseOrder.documents[0]
   if (!document) notFound()
-
   const file = await readPurchaseOrderAttachment(
     purchaseOrderId,
+    purchaseOrder.createdAt,
     document.filePath
   )
   if (!file) notFound()

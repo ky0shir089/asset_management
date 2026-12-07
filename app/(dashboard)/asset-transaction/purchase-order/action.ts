@@ -346,7 +346,7 @@ export async function purchaseOrderStore(
           shippingCost: validation.data.shippingCost,
           createdBy: user.id,
         })
-        .returning()
+        .returning({ id: purchaseOrders.id, createdAt: purchaseOrders.createdAt })
 
       await tx
         .update(purchaseOrders)
@@ -381,6 +381,7 @@ export async function purchaseOrderStore(
       for (const attachment of attachments) {
         const saved = await savePurchaseOrderAttachment(
           String(po.id),
+          po.createdAt,
           attachment
         )
         savedAttachments.push({ poId: String(po.id), path: saved.path })
@@ -443,6 +444,7 @@ export async function purchaseOrderUpdate(
         prId: true,
         status: true,
         createdBy: true,
+        createdAt: true,
       },
       with: { documents: true },
     })
@@ -475,7 +477,11 @@ export async function purchaseOrderUpdate(
         let updated: boolean
         try {
           for (const file of attachments) {
-            const saved = await savePurchaseOrderAttachment(id, file)
+            const saved = await savePurchaseOrderAttachment(
+              id,
+              existing.createdAt,
+              file
+            )
             savedAttachments.push({ name: file.name, path: saved.path })
           }
           updated = await db.transaction(async (tx) => {
@@ -595,7 +601,11 @@ export async function purchaseOrderUpdate(
     const savedAttachments: { name: string; path: string }[] = []
     try {
       for (const file of attachments) {
-        const saved = await savePurchaseOrderAttachment(id, file)
+        const saved = await savePurchaseOrderAttachment(
+          id,
+          existing.createdAt,
+          file
+        )
         savedAttachments.push({ name: file.name, path: saved.path })
       }
     } catch (error) {

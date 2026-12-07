@@ -39,6 +39,7 @@ const ALLOWED_PHOTO_MIME_TYPES = [
 type CreatedReceiveAsset = {
   id: string
   nomorAssets: string
+  createdAt: Date
 }
 
 function collectPhotoGroups(
@@ -321,7 +322,11 @@ export async function receivedAssetStore(formData: FormData) {
               createdBy: user.id,
             }))
           )
-          .returning({ id: assetDatas.id, nomorAssets: assetDatas.nomorAssets })
+          .returning({
+            id: assetDatas.id,
+            nomorAssets: assetDatas.nomorAssets,
+            createdAt: assetDatas.createdAt,
+          })
         const insertedByNumber = new Map(
           insertedAssets.map((asset) => [asset.nomorAssets, asset])
         )
@@ -359,6 +364,7 @@ export async function receivedAssetStore(formData: FormData) {
         try {
           const savedPhotos = await savePhotos(
             asset.id,
+            asset.createdAt,
             photoGroups[index] ?? []
           )
           if (savedPhotos.length > 0) {
@@ -373,11 +379,15 @@ export async function receivedAssetStore(formData: FormData) {
           }
         } catch {
           // Photo save failed — clean up files but keep receive asset
-          await cleanupReceiveFiles(asset.id).catch(() => {})
+          await cleanupReceiveFiles(asset.id, asset.createdAt).catch(() => {})
         }
 
         try {
-          const qrPath = await saveQRCode(asset.id, asset.nomorAssets)
+          const qrPath = await saveQRCode(
+            asset.id,
+            asset.createdAt,
+            asset.nomorAssets
+          )
           await db
             .update(assetDatas)
             .set({ qrCodePath: qrPath })
@@ -391,7 +401,7 @@ export async function receivedAssetStore(formData: FormData) {
     } catch (err) {
       await Promise.all(
         createdAssets.map((asset) =>
-          cleanupReceiveFiles(asset.id).catch(() => {})
+          cleanupReceiveFiles(asset.id, asset.createdAt).catch(() => {})
         )
       )
       return {

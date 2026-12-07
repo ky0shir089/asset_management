@@ -13,6 +13,7 @@ export const invoicePeriodSchema = z.object({
 
 export const invoiceDraftSchema = z
   .object({
+    note: z.string().trim().max(255),
     dueDate: dateSchema,
     vatRate: rateSchema,
     withholdingRate: rateSchema,

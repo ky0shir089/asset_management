@@ -84,7 +84,43 @@ export async function assetLeaseIndex(
     db.select({ count: count() }).from(rentAssets).where(where),
   ])
 
-  return paginatedResponse(data, total, pagination)
+  const detailIds = data.flatMap((lease) =>
+    lease.details.map((detail) => detail.id)
+  )
+  const latestTransfers = detailIds.length
+    ? await db
+        .selectDistinctOn([assetTransfers.rentDtlId], {
+          rentDtlId: assetTransfers.rentDtlId,
+          status: assetTransfers.status,
+        })
+        .from(assetTransfers)
+        .where(inArray(assetTransfers.rentDtlId, detailIds))
+        .orderBy(
+          assetTransfers.rentDtlId,
+          desc(assetTransfers.createdAt),
+          desc(assetTransfers.id)
+        )
+    : []
+  const transferStatusByDetail = new Map(
+    latestTransfers.map((transfer) => [transfer.rentDtlId, transfer.status])
+  )
+
+  return paginatedResponse(
+    data.map((lease) => ({
+      ...lease,
+      transferStatus: lease.details.some(
+        (detail) => transferStatusByDetail.get(detail.id) === "PENDING"
+      )
+        ? "PENDING"
+        : lease.details.some(
+              (detail) => transferStatusByDetail.get(detail.id) === "RECEIVED"
+            )
+          ? "DIGUNAKAN"
+          : "-",
+    })),
+    total,
+    pagination
+  )
 }
 
 export async function assetLeaseShow(rentId: string) {
@@ -228,7 +264,6 @@ export async function assetLeaseShow(rentId: string) {
 
   const canTransfer = canUpdate && data.status === "APPROVED"
   const canReturn = canReturnAsset && data.status === "APPROVED"
-  const assetIds = data.details.map((detail) => detail.asset.id)
   let transferOutlets: Array<{
     id: string
     outletId: string
@@ -254,12 +289,12 @@ export async function assetLeaseShow(rentId: string) {
     }
   >()
 
-  if (canTransfer && assetIds.length) {
+  if (canTransfer && detailIds.length) {
     const [latestTransfers, eligibleOutlets] = await Promise.all([
       db
-        .selectDistinctOn([assetTransfers.assetId], {
+        .selectDistinctOn([assetTransfers.rentDtlId], {
           id: assetTransfers.id,
-          assetId: assetTransfers.assetId,
+          rentDtlId: assetTransfers.rentDtlId,
           transferDate: assetTransfers.transferDate,
           outletId: assetTransfers.outletId,
           outletName: outlets.name,
@@ -271,9 +306,9 @@ export async function assetLeaseShow(rentId: string) {
         .from(assetTransfers)
         .innerJoin(outlets, eq(assetTransfers.outletId, outlets.id))
         .innerJoin(users, eq(assetTransfers.userId, users.id))
-        .where(inArray(assetTransfers.assetId, assetIds))
+        .where(inArray(assetTransfers.rentDtlId, detailIds))
         .orderBy(
-          assetTransfers.assetId,
+          assetTransfers.rentDtlId,
           desc(assetTransfers.createdAt),
           desc(assetTransfers.id)
         ),
@@ -301,9 +336,12 @@ export async function assetLeaseShow(rentId: string) {
     ])
 
     transferOutlets = eligibleOutlets
-    latestTransfers.forEach((transfer) =>
-      latestTransferByAsset.set(transfer.assetId, transfer)
-    )
+    latestTransfers.forEach((transfer) => {
+      const detail = data.details.find(
+        (candidate) => candidate.id === transfer.rentDtlId
+      )
+      if (detail) latestTransferByAsset.set(detail.asset.id, transfer)
+    })
 
     if (eligibleOutlets.length) {
       const eligibleUsers = await db.query.users.findMany({

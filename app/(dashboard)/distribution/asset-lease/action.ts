@@ -100,6 +100,7 @@ function collectPhotoGroups(formData: FormData, detailCount: number): File[][] {
 
 type PreparedRentDetail = {
   id: string
+  createdAt: Date
   photos: SavedPhoto[]
 }
 
@@ -110,14 +111,15 @@ function collectDetailPhotos(formData: FormData, detailId: string) {
 }
 
 async function prepareDetailPhotos(
-  details: Array<{ id: string; photos: File[] }>
+  details: Array<{ id: string; createdAt: Date; photos: File[] }>
 ) {
   const prepared: PreparedRentDetail[] = []
   try {
     for (const detail of details) {
       prepared.push({
         id: detail.id,
-        photos: await saveRentPhotos(detail.id, detail.photos),
+        createdAt: detail.createdAt,
+        photos: await saveRentPhotos(detail.id, detail.createdAt, detail.photos),
       })
     }
     return prepared
@@ -347,11 +349,19 @@ export async function assetLeaseStore(formData: FormData) {
               amount: detail.amount,
               createdBy: user.id,
             })
-            .returning({ id: rentAssetDetails.id })
-          const prepared = { id: createdDetail.id, photos: [] as SavedPhoto[] }
+            .returning({
+              id: rentAssetDetails.id,
+              createdAt: rentAssetDetails.createdAt,
+            })
+          const prepared = {
+            id: createdDetail.id,
+            createdAt: createdDetail.createdAt,
+            photos: [] as SavedPhoto[],
+          }
           preparedDetails.push(prepared)
           prepared.photos = await saveRentPhotos(
             createdDetail.id,
+            createdDetail.createdAt,
             photoGroups[index] ?? []
           )
 
@@ -387,7 +397,7 @@ export async function assetLeaseStore(formData: FormData) {
     } catch (err) {
       await Promise.all(
         preparedDetails.map((detail) =>
-          cleanupRentFiles(detail.id).catch(() => {})
+          cleanupRentFiles(detail.id, detail.createdAt).catch(() => {})
         )
       )
       return {
@@ -432,6 +442,7 @@ export async function assetLeaseApprove(formData: FormData) {
     const leasedAssets = await db
       .select({
         detailId: rentAssetDetails.id,
+        detailCreatedAt: rentAssetDetails.createdAt,
         id: assetDatas.id,
         number: assetDatas.nomorAssets,
       })
@@ -454,10 +465,19 @@ export async function assetLeaseApprove(formData: FormData) {
     }
 
     prepared = await prepareDetailPhotos(
-      validation.data.details.map((detail) => ({
-        id: detail.rentDetailId,
-        photos: detail.photos,
-      }))
+      validation.data.details.map((detail) => {
+        const leasedAsset = leasedAssets.find(
+          (asset) => asset.detailId === detail.rentDetailId
+        )
+        if (!leasedAsset) {
+          throw new AssetLeaseWorkflowError("Leased asset not found")
+        }
+        return {
+          id: detail.rentDetailId,
+          createdAt: leasedAsset.detailCreatedAt,
+          photos: detail.photos,
+        }
+      })
     )
     const assetIds = [...new Set(leasedAssets.map((asset) => asset.id))]
 
@@ -555,9 +575,6 @@ export async function assetLeaseReturn(formData: FormData) {
   let prepared: PreparedRentDetail[] = []
   try {
     const superAdmin = await isSuperAdmin(user.id)
-    prepared = await prepareDetailPhotos([
-      { id: data.rentDetailId, photos: data.photos },
-    ])
 
     const assetId = await db.transaction(async (tx) => {
       const [lease] = await tx
@@ -583,6 +600,7 @@ export async function assetLeaseReturn(formData: FormData) {
       const [detail] = await tx
         .select({
           id: rentAssetDetails.id,
+          createdAt: rentAssetDetails.createdAt,
           assetId: rentAssetDetails.assetId,
           dateStart: rentAssetDetails.dateStart,
           dateEnd: rentAssetDetails.dateEnd,
@@ -597,6 +615,9 @@ export async function assetLeaseReturn(formData: FormData) {
         .for("update")
 
       if (!detail) throw new AssetLeaseWorkflowError("Leased asset not found")
+      prepared = await prepareDetailPhotos([
+        { id: detail.id, createdAt: detail.createdAt, photos: data.photos },
+      ])
       if (detail.dateEnd) {
         throw new AssetLeaseWorkflowError("Asset was already returned")
       }
@@ -833,7 +854,7 @@ export async function assetTransferStore(values: assetTransferSchemaType) {
           status: assetTransfers.status,
         })
         .from(assetTransfers)
-        .where(eq(assetTransfers.assetId, detail.assetId))
+        .where(eq(assetTransfers.rentDtlId, detail.id))
         .orderBy(desc(assetTransfers.createdAt), desc(assetTransfers.id))
         .limit(1)
 
@@ -972,7 +993,7 @@ export async function assetLeaseReject(formData: FormData) {
     const existing = await db.query.rentAssets.findFirst({
       where: eq(rentAssets.id, id),
       columns: { status: true },
-      with: { details: { columns: { id: true } } },
+      with: { details: { columns: { id: true, createdAt: true } } },
     })
     if (!existing || existing.status !== "NEW") {
       throw new AssetLeaseWorkflowError(
@@ -985,6 +1006,7 @@ export async function assetLeaseReject(formData: FormData) {
       reason,
       details: existing.details.map((detail) => ({
         rentDetailId: detail.id,
+        createdAt: detail.createdAt,
         photos: collectDetailPhotos(formData, detail.id),
       })),
     })
@@ -995,10 +1017,19 @@ export async function assetLeaseReject(formData: FormData) {
     }
 
     prepared = await prepareDetailPhotos(
-      validation.data.details.map((detail) => ({
-        id: detail.rentDetailId,
-        photos: detail.photos,
-      }))
+      validation.data.details.map((detail) => {
+        const existingDetail = existing.details.find(
+          (item) => item.id === detail.rentDetailId
+        )
+        if (!existingDetail) {
+          throw new AssetLeaseWorkflowError("Leased asset not found")
+        }
+        return {
+          id: detail.rentDetailId,
+          createdAt: existingDetail.createdAt,
+          photos: detail.photos,
+        }
+      })
     )
 
     await db.transaction(async (tx) => {
@@ -1080,16 +1111,23 @@ export async function assetTransferReceive(formData: FormData) {
       isSuperAdmin(user.id),
       hasAnyActiveRole(user.id, ["Admin GA"]),
     ])
-    const transfer = await db.query.assetTransfers.findFirst({
-      where: eq(assetTransfers.id, validation.data.transferId),
-      columns: {
-        id: true,
-        rentDtlId: true,
-        assetId: true,
-        userId: true,
-        status: true,
-      },
-    })
+    const [transfer] = await db
+      .select({
+        id: assetTransfers.id,
+        rentDtlId: assetTransfers.rentDtlId,
+        assetId: assetTransfers.assetId,
+        userId: assetTransfers.userId,
+        status: assetTransfers.status,
+        createdAt: assetTransfers.createdAt,
+        detailCreatedAt: rentAssetDetails.createdAt,
+      })
+      .from(assetTransfers)
+      .leftJoin(
+        rentAssetDetails,
+        eq(assetTransfers.rentDtlId, rentAssetDetails.id)
+      )
+      .where(eq(assetTransfers.id, validation.data.transferId))
+      .limit(1)
     if (!transfer) {
       throw new AssetLeaseWorkflowError("Asset transfer not found")
     }
@@ -1102,6 +1140,7 @@ export async function assetTransferReceive(formData: FormData) {
 
     prepared = await saveRentPhotos(
       transfer.rentDtlId ?? transfer.id,
+      transfer.detailCreatedAt ?? transfer.createdAt,
       validation.data.photos
     )
     await db.transaction(async (tx) => {

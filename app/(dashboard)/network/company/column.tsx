@@ -24,6 +24,14 @@ export const columns: ColumnDef<companyIndexType>[] = [
     accessorKey: "code",
   },
   {
+    header: "Address",
+    accessorKey: "address",
+  },
+  {
+    header: "NPWP",
+    accessorKey: "npwp",
+  },
+  {
     header: "Status",
     cell: ({ row }) => (row.original.isActive ? "Active" : "Inactive"),
   },

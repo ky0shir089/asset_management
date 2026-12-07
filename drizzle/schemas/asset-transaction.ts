@@ -1,4 +1,5 @@
 import {
+  bigint,
   bigserial,
   date,
   index,
@@ -36,7 +37,7 @@ export const purchaseRequests = pgTable(
       .references(() => assetCategories.id, { onDelete: "cascade" }),
     description: varchar("description", { length: 255 }),
     totalQuantity: integer("total_quantity").default(0),
-    totalAmount: integer("total_amount").default(0),
+    totalAmount: bigint("total_amount", { mode: "number" }).default(0),
     status: varchar("status", { length: 255 }).notNull().default("REQUEST"),
     poStatus: varchar("po_status", { length: 255 })
       .notNull()
@@ -113,8 +114,8 @@ export const purchaseOrders = pgTable(
     description: varchar("description", { length: 255 }).notNull(),
     shippingCost: integer("shipping_cost").default(0),
     totalQuantity: integer("total_quantity").default(0),
-    totalAmount: integer("total_amount").default(0),
-    totalCost: integer("total_cost").default(0),
+    totalAmount: bigint("total_amount", { mode: "number" }).default(0),
+    totalCost: bigint("total_cost", { mode: "number" }).default(0),
     pvNo: varchar("pv_no", { length: 255 }),
     status: varchar("status", { length: 255 }).notNull().default("NEW"),
     createdBy: text("created_by")
@@ -172,6 +173,9 @@ export const conditionEnum = pgEnum("condition", [
   "BARU dan RUSAK",
   "BEKAS dan BAIK",
   "BEKAS dan RUSAK",
+  "BAIK",
+  "RUSAK",
+  "TIDAK DITEMUKAN",
 ])
 
 export const assetDatas = pgTable(

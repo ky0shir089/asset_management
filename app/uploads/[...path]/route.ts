@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises"
 import { extname, isAbsolute, join, relative, resolve } from "node:path"
 import { notFound } from "next/navigation"
+import { getUploadFilePath, isPublicUploadType } from "@/lib/upload-path"
 
-const UPLOAD_BASE = join(process.cwd(), "public", "uploads")
+const UPLOAD_BASE = join(process.cwd(), "uploads")
 const CONTENT_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -16,9 +17,19 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await params
-  const filePath = resolve(UPLOAD_BASE, ...path)
-  const relativePath = relative(UPLOAD_BASE, filePath)
+  if (
+    path.length !== 6 ||
+    !/^\d{4}$/.test(path[0]!) ||
+    !/^\d{2}$/.test(path[1]!) ||
+    !/^\d{2}$/.test(path[2]!) ||
+    !isPublicUploadType(path[3]!)
+  ) {
+    notFound()
+  }
+  const filePath = getUploadFilePath(path.join("/"), path[3]!)
+  if (!filePath) notFound()
 
+  const relativePath = relative(UPLOAD_BASE, resolve(filePath))
   if (relativePath.startsWith("..") || isAbsolute(relativePath)) notFound()
 
   const contentType = CONTENT_TYPES[extname(filePath).toLowerCase()]

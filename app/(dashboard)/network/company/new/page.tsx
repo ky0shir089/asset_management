@@ -1,6 +1,14 @@
 import { BackButton } from "@/components/back-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import FormSkeleton from "@/components/form-skeleton"
+import { bankOptions } from "@/data/select"
+import { Suspense } from "react"
 import CompanyForm from "../_components/CompanyForm"
+
+const RenderForm = async () => {
+  const banks = await bankOptions()
+  return <CompanyForm banks={banks} />
+}
 
 export default function CompanyNewPage() {
   return (
@@ -11,7 +19,9 @@ export default function CompanyNewPage() {
       </CardHeader>
 
       <CardContent>
-        <CompanyForm />
+        <Suspense fallback={<FormSkeleton />}>
+          <RenderForm />
+        </Suspense>
       </CardContent>
     </Card>
   )

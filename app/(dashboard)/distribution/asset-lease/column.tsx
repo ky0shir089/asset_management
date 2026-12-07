@@ -41,6 +41,11 @@ export const columns: ColumnDef<assetLeaseIndexType>[] = [
     cell: ({ row }) => <AssetLeaseStatusBadge status={row.original.status} />,
   },
   {
+    header: "Transfer Status",
+    accessorKey: "transferStatus",
+    cell: ({ row }) => row.original.transferStatus,
+  },
+  {
     header: "Action",
     cell: ({ row }) => (
       <Link

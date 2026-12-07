@@ -157,6 +157,7 @@ export default async function AssetLeaseDetailPage({
                     <TableHead>Asset Name</TableHead>
                     <TableHead>Start Date</TableHead>
                     <TableHead>End Date</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead className="text-right">Amount</TableHead>
                     <TableHead>Photos</TableHead>
                     {data.canTransfer && <TableHead>Transfer</TableHead>}
@@ -187,6 +188,16 @@ export default async function AssetLeaseDetailPage({
                           </TableCell>
                           <TableCell>{detail.dateStart ?? "-"}</TableCell>
                           <TableCell>{detail.dateEnd ?? "-"}</TableCell>
+                          <TableCell>
+                            {(detail.latestTransfer?.status ??
+                              detail.transferHistory[0]?.status) === "PENDING"
+                              ? "PENDING"
+                              : (detail.latestTransfer?.status ??
+                                    detail.transferHistory[0]?.status) ===
+                                  "RECEIVED"
+                                ? "DIGUNAKAN"
+                                : "-"}
+                          </TableCell>
                           <TableCell className="text-right">
                             {(detail.amount ?? 0).toLocaleString("id-ID")}
                           </TableCell>
@@ -262,7 +273,7 @@ export default async function AssetLeaseDetailPage({
                     <TableRow>
                       <TableCell
                         colSpan={
-                          6 +
+                          7 +
                           (data.canTransfer ? 1 : 0) +
                           (data.canReturn ? 1 : 0)
                         }

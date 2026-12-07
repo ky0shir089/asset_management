@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Download } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
   Select,
@@ -68,6 +69,7 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
     invoice.depositDeduction
   )
   const [dueDate, setDueDate] = useState(invoice.dueDate)
+  const [note, setNote] = useState(invoice.note ?? "")
   const [paidAt, setPaidAt] = useState(new Date().toISOString().slice(0, 10))
   const [paymentAmount, setPaymentAmount] = useState("")
   const [paymentMethod, setPaymentMethod] = useState<
@@ -200,6 +202,7 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
 
   function draftInput() {
     return {
+      note,
       dueDate,
       vatRate: Number(vatRate),
       withholdingRate: Number(withholdingRate),
@@ -309,6 +312,17 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
           {statusLabels[invoice.paymentStatus] ?? invoice.paymentStatus}
         </Badge>
       </header>
+
+      {!canEdit && invoice.note?.trim() && (
+        <section className="rounded-lg border p-4" aria-labelledby="invoice-note-heading">
+          <h2 id="invoice-note-heading" className="font-semibold">
+            Invoice note
+          </h2>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+            {invoice.note}
+          </p>
+        </section>
+      )}
 
       {invoice.status === "CANCELLED" && invoice.cancelReason && (
         <section
@@ -502,6 +516,21 @@ export function RentInvoiceDetail({ invoice }: { invoice: Invoice }) {
         {canEdit && (
           <div className="space-y-4 rounded-lg border p-4">
             <h2 className="text-lg font-semibold">Billing terms</h2>
+            <div className="space-y-2">
+              <Label htmlFor="invoice-note">Note (optional)</Label>
+              <Textarea
+                id="invoice-note"
+                value={note}
+                onChange={(event) => setNote(event.target.value.slice(0, 255))}
+                maxLength={255}
+                rows={3}
+                aria-describedby="invoice-note-hint"
+                placeholder="Add context for this invoice"
+              />
+              <p id="invoice-note-hint" className="text-sm text-muted-foreground">
+                {note.length}/255 characters. Saved with invoice for reference.
+              </p>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="invoice-due-date">Due date</Label>

@@ -5,7 +5,9 @@ import {
   assetCodes,
   assetDatas,
   assetTransfers,
+  banks,
   companies,
+  companyAccounts,
   outlets,
   poDetails,
   prDetails,
@@ -212,10 +214,13 @@ export async function rentInvoiceShow(invoiceId: string) {
       id: rentInvoices.id,
       companyId: rentInvoices.companyId,
       companyName: rentInvoices.companyName,
+      customerNpwp: companies.npwp,
+      customerAddress: companies.address,
       invoiceNo: rentInvoices.invoiceNo,
       periodStart: rentInvoices.periodStart,
       periodEnd: rentInvoices.periodEnd,
       dueDate: rentInvoices.dueDate,
+      note: rentInvoices.note,
       status: rentInvoices.status,
       cancelReason: rentInvoices.cancelReason,
       subtotal: rentInvoices.subtotal,
@@ -228,11 +233,28 @@ export async function rentInvoiceShow(invoiceId: string) {
       createdBy: rentInvoices.createdBy,
     })
     .from(rentInvoices)
+    .innerJoin(companies, eq(rentInvoices.companyId, companies.id))
     .where(eq(rentInvoices.id, invoiceId))
     .limit(1)
   if (!row) notFound()
   const superAdmin = await isSuperAdmin(user.id)
   if (!superAdmin && !canEdit && row.createdBy !== user.id) notFound()
+
+  const issuerRows = await db
+    .select({
+      name: companies.name,
+      npwp: companies.npwp,
+      address: companies.address,
+      bankName: banks.name,
+      accountNumber: companyAccounts.accountNumber,
+      accountName: companyAccounts.accountName,
+    })
+    .from(companies)
+    .leftJoin(companyAccounts, eq(companyAccounts.companyId, companies.id))
+    .leftJoin(banks, eq(companyAccounts.bankId, banks.id))
+    .where(eq(companies.code, "LSA"))
+    .orderBy(asc(companyAccounts.id))
+  const issuer = issuerRows[0]
 
   const [items, payments, events, [{ paidAmount }]] = await Promise.all([
     db
@@ -310,6 +332,7 @@ export async function rentInvoiceShow(invoiceId: string) {
       : row.status
   return {
     ...row,
+    issuer,
     items,
     payments,
     events,
@@ -423,8 +446,7 @@ export async function rentInvoiceHistoryForAsset(assetId: string) {
         ? paymentState(row.total, paidAmounts[index] ?? 0, row.dueDate)
         : row.status,
   }))
-  if (superAdmin || hasFullAccessRole)
-    return withPaymentState
+  if (superAdmin || hasFullAccessRole) return withPaymentState
   const [asset] = await db
     .select({ outletId: assetDatas.outletId, createdBy: assetDatas.createdBy })
     .from(assetDatas)

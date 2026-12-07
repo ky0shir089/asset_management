@@ -42,6 +42,7 @@ export const rentInvoices = pgTable(
     periodEnd: date("period_end").notNull(),
     dueDate: date("due_date").notNull(),
     invoiceNo: varchar("invoice_no", { length: 64 }),
+    note: varchar("note", { length: 255 }),
     status: rentInvoiceStatusEnum("status").notNull().default("DRAFT"),
     subtotal: integer("subtotal").notNull().default(0),
     vatRate: integer("vat_rate").notNull().default(0),
@@ -63,9 +64,6 @@ export const rentInvoices = pgTable(
     updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
   },
   (table) => [
-    uniqueIndex("rent_invoices_company_period_unique")
-      .on(table.companyId, table.periodStart, table.periodEnd)
-      .where(sql`${table.status} <> 'CANCELLED'`),
     uniqueIndex("rent_invoices_invoice_no_unique").on(table.invoiceNo),
     index("rent_invoices_company_period_idx").on(
       table.companyId,

@@ -1,4 +1,6 @@
-import Link from "next/link"
+"use client"
+
+import { useRouter } from "next/navigation"
 import { buttonVariants } from "@/components/ui/button"
 import { ArrowLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -10,9 +12,14 @@ export function BackButton({
   href: string
   className?: string
 }) {
+  const router = useRouter()
+
   return (
-    <Link
-      href={href}
+    <button
+      type="button"
+      onClick={() =>
+        window.history.length > 1 ? router.back() : router.push(href)
+      }
       className={cn(
         buttonVariants({ variant: "outline", size: "sm" }),
         className
@@ -20,6 +27,6 @@ export function BackButton({
     >
       <ArrowLeft data-icon="inline-start" />
       Kembali
-    </Link>
+    </button>
   )
 }

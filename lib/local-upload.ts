@@ -1,22 +1,16 @@
-import { readFile, writeFile, mkdir, rm } from "node:fs/promises"
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  rm,
+  rename,
+  copyFile,
+  unlink,
+} from "node:fs/promises"
 import { basename, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import QRCode from "qrcode"
-
-const UPLOAD_BASE = join(process.cwd(), "public", "uploads", "received-assets")
-const RENT_UPLOAD_BASE = join(process.cwd(), "public", "uploads", "rent-assets")
-const PAYMENT_PROOF_BASE = join(
-  process.cwd(),
-  "data",
-  "uploads",
-  "rent-payment-proofs"
-)
-const PURCHASE_ORDER_BASE = join(
-  process.cwd(),
-  "data",
-  "uploads",
-  "purchase-orders"
-)
+import { getUploadFilePath, getUploadLocation, type UploadType } from "./upload-path"
 
 export interface SavedPhoto {
   name: string
@@ -50,17 +44,25 @@ import {
   MAX_PO_ATTACHMENT_SIZE_MB,
 } from "./upload-constants"
 
-/**
- * Validate, save asset-photo files, return metadata rows for photoAssets insert.
- * Creates folder public/uploads/received-assets/<receiveId>/photos/.
- */
+function uploadDirectory(type: UploadType, id: string, createdAt: Date) {
+  return getUploadLocation(type, id, createdAt)
+}
+
+function uploadFile(path: string, type: UploadType, ownerId?: string) {
+  return getUploadFilePath(path, type, ownerId)
+}
+
+function validFilename(filename: string, extension = "(?:jpg|png|webp|pdf)") {
+  return new RegExp(`^[a-f0-9-]+\\.${extension}$`, "i").test(filename)
+}
+
 export async function savePhotos(
   receiveId: string,
+  createdAt: Date,
   files: File[]
 ): Promise<SavedPhoto[]> {
-  const dir = join(UPLOAD_BASE, receiveId, "photos")
-  await mkdir(dir, { recursive: true })
-
+  const location = uploadDirectory("photoAssets", receiveId, createdAt)
+  await mkdir(location.directory, { recursive: true })
   const results: SavedPhoto[] = []
 
   try {
@@ -76,73 +78,59 @@ export async function savePhotos(
         )
       }
 
-      const ext = MIME_EXT[file.type] ?? ".jpg"
-      const filename = `${randomUUID()}${ext}`
-      const buffer = Buffer.from(await file.arrayBuffer())
-
-      await writeFile(join(dir, filename), buffer)
-
-      results.push({
-        name: file.name,
-        path: `/uploads/received-assets/${receiveId}/photos/${filename}`,
-      })
+      const filename = `${randomUUID()}${MIME_EXT[file.type] ?? ".jpg"}`
+      await writeFile(
+        join(location.directory, filename),
+        Buffer.from(await file.arrayBuffer())
+      )
+      results.push({ name: file.name, path: `${location.publicDir}/${filename}` })
     }
-
     return results
   } catch (err) {
-    await rm(dir, { recursive: true, force: true })
+    await Promise.all(
+      results.map((photo) => cleanupUploadFile(photo.path, "photoAssets"))
+    )
     throw err
   }
 }
 
-/**
- * Generate QR PNG from nomorAssets, save to
- * public/uploads/received-assets/<receiveId>/qr.png.
- * Returns the public path.
- */
 export async function saveQRCode(
   receiveId: string,
+  createdAt: Date,
   nomorAssets: string
 ): Promise<string> {
-  const dir = join(UPLOAD_BASE, receiveId)
-  await mkdir(dir, { recursive: true })
-
-  const filename = "qr.png"
-  const filePath = join(dir, filename)
-
-  await QRCode.toFile(filePath, nomorAssets, {
+  const location = uploadDirectory("assetQrCodes", receiveId, createdAt)
+  await mkdir(location.directory, { recursive: true })
+  await QRCode.toFile(join(location.directory, "qr.png"), nomorAssets, {
     type: "png",
     width: 300,
     margin: 2,
-    color: {
-      dark: "#000000",
-      light: "#ffffff",
-    },
+    color: { dark: "#000000", light: "#ffffff" },
   })
-
-  return `/uploads/received-assets/${receiveId}/${filename}`
+  return `${location.publicDir}/qr.png`
 }
 
-/**
- * Remove all files and folders for a receiveId.
- * Called on transaction failure after files were written.
- */
-export async function cleanupReceiveFiles(receiveId: string): Promise<void> {
-  const dir = join(UPLOAD_BASE, receiveId)
-  await rm(dir, { recursive: true, force: true })
+export async function cleanupReceiveFiles(
+  receiveId: string,
+  createdAt: Date
+): Promise<void> {
+  await Promise.all(
+    (["photoAssets", "assetQrCodes"] as const).map((type) =>
+      rm(uploadDirectory(type, receiveId, createdAt).directory, {
+        recursive: true,
+        force: true,
+      })
+    )
+  )
 }
 
-/**
- * Save rent-asset-detail photo files.
- * Creates folder public/uploads/rent-assets/<rentDtlId>/photos/.
- */
 export async function saveRentPhotos(
   rentDtlId: string,
+  createdAt: Date,
   files: File[]
 ): Promise<SavedPhoto[]> {
-  const dir = join(RENT_UPLOAD_BASE, rentDtlId, "photos")
-  await mkdir(dir, { recursive: true })
-
+  const location = uploadDirectory("rentPhotoAssets", rentDtlId, createdAt)
+  await mkdir(location.directory, { recursive: true })
   const results: SavedPhoto[] = []
 
   try {
@@ -158,18 +146,13 @@ export async function saveRentPhotos(
         )
       }
 
-      const ext = MIME_EXT[file.type] ?? ".jpg"
-      const filename = `${randomUUID()}${ext}`
-      const buffer = Buffer.from(await file.arrayBuffer())
-
-      await writeFile(join(dir, filename), buffer)
-
-      results.push({
-        name: file.name,
-        path: `/uploads/rent-assets/${rentDtlId}/photos/${filename}`,
-      })
+      const filename = `${randomUUID()}${MIME_EXT[file.type] ?? ".jpg"}`
+      await writeFile(
+        join(location.directory, filename),
+        Buffer.from(await file.arrayBuffer())
+      )
+      results.push({ name: file.name, path: `${location.publicDir}/${filename}` })
     }
-
     return results
   } catch (err) {
     await cleanupRentPhotos(results)
@@ -177,29 +160,30 @@ export async function saveRentPhotos(
   }
 }
 
+async function cleanupUploadFile(path: string, type: UploadType) {
+  const filePath = uploadFile(path, type)
+  if (filePath) await rm(filePath, { force: true })
+}
+
 export async function cleanupRentPhotos(photos: SavedPhoto[]): Promise<void> {
   await Promise.all(
-    photos.map((photo) => {
-      const filename = basename(photo.path)
-      const rentDtlId = photo.path.split("/")[3]
-      if (!rentDtlId || !filename) return Promise.resolve()
-      return rm(join(RENT_UPLOAD_BASE, rentDtlId, "photos", filename), {
-        force: true,
-      })
-    })
+    photos.map((photo) => cleanupUploadFile(photo.path, "rentPhotoAssets"))
   )
 }
 
-/**
- * Remove all files for a rent asset detail.
- */
-export async function cleanupRentFiles(rentDtlId: string): Promise<void> {
-  const dir = join(RENT_UPLOAD_BASE, rentDtlId)
-  await rm(dir, { recursive: true, force: true })
+export async function cleanupRentFiles(
+  rentDtlId: string,
+  createdAt: Date
+): Promise<void> {
+  await rm(uploadDirectory("rentPhotoAssets", rentDtlId, createdAt).directory, {
+    recursive: true,
+    force: true,
+  })
 }
 
 export async function savePurchaseOrderAttachment(
   purchaseOrderId: string,
+  createdAt: Date,
   file: File
 ): Promise<SavedPhoto> {
   if (!/^\d+$/.test(purchaseOrderId)) {
@@ -215,75 +199,154 @@ export async function savePurchaseOrderAttachment(
     throw new Error(`Attachment exceeds ${MAX_PO_ATTACHMENT_SIZE_MB} MB limit`)
   }
 
+  const location = uploadDirectory("purchaseOrderDocs", purchaseOrderId, createdAt)
   const filename = `${randomUUID()}.pdf`
-  const dir = join(PURCHASE_ORDER_BASE, purchaseOrderId)
-  await mkdir(dir, { recursive: true })
-  await writeFile(join(dir, filename), Buffer.from(await file.arrayBuffer()))
-  return { name: file.name, path: filename }
+  await mkdir(location.directory, { recursive: true })
+  await writeFile(
+    join(location.directory, filename),
+    Buffer.from(await file.arrayBuffer())
+  )
+  return { name: file.name, path: `${location.relativeDir}/${filename}` }
 }
 
 export async function readPurchaseOrderAttachment(
   purchaseOrderId: string,
-  filename: string
+  createdAt: Date,
+  path: string
 ) {
-  if (!/^\d+$/.test(purchaseOrderId) || !/^[a-f0-9-]+\.pdf$/i.test(filename)) {
+  const filename = basename(path)
+  if (!validFilename(filename, "pdf")) return null
+
+  const location = uploadDirectory("purchaseOrderDocs", purchaseOrderId, createdAt)
+  const legacyPath = join(
+    process.cwd(),
+    "data",
+    "uploads",
+    "purchase-orders",
+    purchaseOrderId,
+    filename
+  )
+  const storedFilePath = join(location.directory, filename)
+  const filePath = path === filename
+    ? storedFilePath
+    : uploadFile(path, "purchaseOrderDocs", purchaseOrderId)
+  if (
+    !filePath ||
+    (path !== filename && filePath !== storedFilePath)
+  ) {
     return null
   }
+
   try {
     return {
-      buffer: await readFile(
-        join(PURCHASE_ORDER_BASE, purchaseOrderId, filename)
-      ),
+      buffer: await readFile(path === filename ? legacyPath : filePath),
       contentType: "application/pdf",
     }
   } catch {
-    return null
+    if (path !== filename) return null
+    try {
+      await mkdir(location.directory, { recursive: true })
+      try {
+        await rename(legacyPath, storedFilePath)
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          !("code" in error) ||
+          error.code !== "EXDEV"
+        ) {
+          throw error
+        }
+        await copyFile(legacyPath, storedFilePath, 1)
+        await unlink(legacyPath)
+      }
+      return {
+        buffer: await readFile(storedFilePath),
+        contentType: "application/pdf",
+      }
+    } catch {
+      try {
+        return {
+          buffer: await readFile(storedFilePath),
+          contentType: "application/pdf",
+        }
+      } catch {
+        return null
+      }
+    }
   }
 }
 
 export async function cleanupPurchaseOrderAttachment(
   purchaseOrderId: string,
-  filename: string
+  path: string
 ) {
-  if (!/^\d+$/.test(purchaseOrderId) || !/^[a-f0-9-]+\.pdf$/i.test(filename)) {
-    return
-  }
-  await rm(join(PURCHASE_ORDER_BASE, purchaseOrderId, filename), {
-    force: true,
-  })
+  if (!validFilename(basename(path), "pdf")) return
+  const newPath = uploadFile(path, "purchaseOrderDocs", purchaseOrderId)
+  const legacyPath = join(
+    process.cwd(),
+    "data",
+    "uploads",
+    "purchase-orders",
+    purchaseOrderId,
+    basename(path)
+  )
+  if (newPath) await rm(newPath, { force: true })
+  if (path === basename(path)) await rm(legacyPath, { force: true })
 }
 
-export async function saveRentPaymentProof(file: File): Promise<SavedPhoto> {
+export async function saveRentPaymentProof(
+  paymentId: string,
+  createdAt: Date,
+  file: File
+): Promise<SavedPhoto> {
   if (!ALLOWED_MIME.has(file.type))
     throw new Error("Invalid payment proof type")
   if (file.size > MAX_PHOTO_FILE_SIZE_BYTES) {
     throw new Error(`Payment proof exceeds ${MAX_PHOTO_FILE_SIZE_MB} MB limit`)
   }
 
-  const ext = MIME_EXT[file.type]
-  const filename = `${randomUUID()}${ext}`
-  const dir = PAYMENT_PROOF_BASE
-  await mkdir(dir, { recursive: true })
-  await writeFile(join(dir, filename), Buffer.from(await file.arrayBuffer()))
-  return { name: file.name, path: filename }
+  const location = uploadDirectory("rentPaymentProofs", paymentId, createdAt)
+  const filename = `${randomUUID()}${MIME_EXT[file.type]}`
+  await mkdir(location.directory, { recursive: true })
+  await writeFile(
+    join(location.directory, filename),
+    Buffer.from(await file.arrayBuffer())
+  )
+  return { name: file.name, path: `${location.relativeDir}/${filename}` }
 }
 
-export async function cleanupRentPaymentProof(filename: string) {
-  if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(filename)) return
-  await rm(join(PAYMENT_PROOF_BASE, filename), { force: true })
+export async function cleanupRentPaymentProof(path: string) {
+  await cleanupUploadFile(path, "rentPaymentProofs")
 }
 
-export async function readRentPaymentProof(filename: string) {
-  if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(filename)) return null
+export async function readRentPaymentProof(
+  path: string,
+  paymentId: string,
+  createdAt: Date
+) {
+  const filename = basename(path)
+  if (!validFilename(filename)) return null
+  const location = uploadDirectory("rentPaymentProofs", paymentId, createdAt)
+  const filePath = uploadFile(path, "rentPaymentProofs", paymentId)
+  const legacyPath = join(process.cwd(), "data", "uploads", "rent-payment-proofs", filename)
+  if (filePath && filePath !== join(location.directory, filename)) return null
+  if (!filePath && path !== filename) return null
+  let storedPath = filePath ?? legacyPath
+  if (!filePath) {
+    await mkdir(location.directory, { recursive: true })
+    try {
+      await rename(legacyPath, join(location.directory, filename))
+    } catch {
+      // A concurrent request may already have moved this file.
+    }
+    storedPath = join(location.directory, filename)
+  }
   const contentType = Object.entries(MIME_EXT).find(
-    ([, ext]) => ext === `.${filename.split(".").at(-1)}`
+    ([, ext]) => ext === `.${filename.split(".").at(-1)?.toLowerCase()}`
   )?.[0]
   if (!contentType) return null
   try {
-    return {
-      buffer: await readFile(join(PAYMENT_PROOF_BASE, filename)),
-      contentType,
-    }
+    return { buffer: await readFile(storedPath), contentType }
   } catch {
     return null
   }

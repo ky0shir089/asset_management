@@ -1,7 +1,7 @@
 import "server-only"
 
 import { db } from "@/drizzle/db"
-import { companies } from "@/drizzle/schema"
+import { companies, companyAccounts } from "@/drizzle/schema"
 import { requirePermission } from "@/lib/auth/permission"
 import { paginatedResponse, paginationParams } from "@/lib/helper"
 import { count, eq, ilike } from "drizzle-orm"
@@ -40,12 +40,17 @@ export async function companyShow(id: string) {
   const data = await db.query.companies.findFirst({
     where: eq(companies.id, id),
   })
+  const accounts = data
+    ? await db.query.companyAccounts.findMany({
+        where: eq(companyAccounts.companyId, Number(data.id)),
+      })
+    : []
 
   if (!data) {
     notFound()
   }
 
-  return data
+  return { ...data, accounts }
 }
 
 export type companyIndexType = Awaited<

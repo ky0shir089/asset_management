@@ -18,7 +18,11 @@ export async function GET(
   await requirePermission("rent-billing:read")
   const { invoiceId, paymentId } = await params
   const [payment] = await db
-    .select({ proofPath: rentInvoicePayments.proofPath })
+    .select({
+      id: rentInvoicePayments.id,
+      proofPath: rentInvoicePayments.proofPath,
+      createdAt: rentInvoicePayments.createdAt,
+    })
     .from(rentInvoicePayments)
     .where(
       and(
@@ -28,7 +32,11 @@ export async function GET(
     )
     .limit(1)
   if (!payment?.proofPath) notFound()
-  const proof = await readRentPaymentProof(payment.proofPath)
+  const proof = await readRentPaymentProof(
+    payment.proofPath,
+    payment.id,
+    payment.createdAt
+  )
   if (!proof) notFound()
   return new Response(new Uint8Array(proof.buffer), {
     headers: {

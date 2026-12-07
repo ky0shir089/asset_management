@@ -29,7 +29,6 @@ import {
   inArray,
   isNull,
   lte,
-  ne,
   or,
   sql,
 } from "drizzle-orm"
@@ -111,21 +110,6 @@ export async function rentInvoiceCreateDraft(formData: FormData) {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`rent-billing:${companyId}:${periodStart}`}))`
       )
-      const existing = await tx
-        .select({ id: rentInvoices.id })
-        .from(rentInvoices)
-        .where(
-          and(
-            eq(rentInvoices.companyId, companyId),
-            eq(rentInvoices.periodStart, periodStart),
-            eq(rentInvoices.periodEnd, periodEnd),
-            ne(rentInvoices.status, "CANCELLED")
-          )
-        )
-        .limit(1)
-      if (existing.length)
-        throw new Error("Invoice already exists for this company and period")
-
       const rows = await tx
         .select({
           rentDetailId: rentAssetDetails.id,
@@ -144,6 +128,17 @@ export async function rentInvoiceCreateDraft(formData: FormData) {
             eq(rentAssets.companyId, companyId),
             eq(rentAssets.status, "APPROVED"),
             lte(rentAssetDetails.dateStart, periodEnd),
+            sql`not exists (
+              select 1
+              from ${rentInvoiceItems}
+              inner join ${rentInvoices}
+                on ${rentInvoiceItems.invoiceId} = ${rentInvoices.id}
+              where ${rentInvoiceItems.rentDetailId} = ${rentAssetDetails.id}
+                and ${rentInvoices.companyId} = ${companyId}
+                and ${rentInvoices.periodStart} = ${periodStart}
+                and ${rentInvoices.periodEnd} = ${periodEnd}
+                and ${rentInvoices.status} <> 'CANCELLED'
+            )`,
             or(
               isNull(rentAssetDetails.dateEnd),
               gte(rentAssetDetails.dateEnd, periodStart)
@@ -377,6 +372,7 @@ export async function rentInvoiceUpdateDraft(
       await tx
         .update(rentInvoices)
         .set({
+          note: data.note || null,
           dueDate: data.dueDate,
           vatRate: data.vatRate,
           vatAmount: totals.vatAmount,
@@ -558,14 +554,7 @@ export async function rentInvoiceRecordPayment(input: FormData) {
   if (!validation.success)
     return resultMessage(validation.error, "Invalid payment")
   const data = validation.data
-  let proof: Awaited<ReturnType<typeof saveRentPaymentProof>> | null = null
-  if (data.proof) {
-    try {
-      proof = await saveRentPaymentProof(data.proof)
-    } catch (error) {
-      return resultMessage(error, "Invalid payment proof")
-    }
-  }
+  let proofPathToCleanup: string | null = null
   const ipAddress = await requestIp()
   try {
     await db.transaction(async (tx) => {
@@ -587,16 +576,32 @@ export async function rentInvoiceRecordPayment(input: FormData) {
       const balance = invoice.total - Number(payment.paid)
       if (data.amount > balance)
         throw new Error("Payment exceeds outstanding balance")
-      await tx.insert(rentInvoicePayments).values({
-        invoiceId: data.invoiceId,
-        paidAt: data.paidAt,
-        method: data.method,
-        amount: data.amount,
-        reference: data.reference || null,
-        proofName: proof?.name ?? null,
-        proofPath: proof?.path ?? null,
-        createdBy: user.id,
-      })
+      const [createdPayment] = await tx
+        .insert(rentInvoicePayments)
+        .values({
+          invoiceId: data.invoiceId,
+          paidAt: data.paidAt,
+          method: data.method,
+          amount: data.amount,
+          reference: data.reference || null,
+          createdBy: user.id,
+        })
+        .returning({
+          id: rentInvoicePayments.id,
+          createdAt: rentInvoicePayments.createdAt,
+        })
+      if (data.proof) {
+        const proof = await saveRentPaymentProof(
+          createdPayment.id,
+          createdPayment.createdAt,
+          data.proof
+        )
+        proofPathToCleanup = proof.path
+        await tx
+          .update(rentInvoicePayments)
+          .set({ proofName: proof.name, proofPath: proof.path })
+          .where(eq(rentInvoicePayments.id, createdPayment.id))
+      }
       await logEvent(tx, {
         invoiceId: data.invoiceId,
         action: "RECORD_PAYMENT",
@@ -614,7 +619,9 @@ export async function rentInvoiceRecordPayment(input: FormData) {
     revalidatePath("/asset/list-asset")
     return { success: true as const, message: "Payment recorded" }
   } catch (error) {
-    if (proof) await cleanupRentPaymentProof(proof.path).catch(() => {})
+    if (proofPathToCleanup) {
+      await cleanupRentPaymentProof(proofPathToCleanup).catch(() => {})
+    }
     return resultMessage(error, "Failed to record payment")
   }
 }

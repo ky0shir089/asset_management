@@ -20,7 +20,6 @@ const RenderTable = async ({
 }) => {
   const result = await purchaseRequestIndex(currentPage, size, query)
   const { data, meta } = result
-  console.log(data)
 
   return <DataTable columns={columns} data={data} meta={meta} />
 }

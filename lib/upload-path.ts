@@ -55,6 +55,36 @@ export function getUploadLocation(type: UploadType, id: string, date: Date) {
   }
 }
 
+export function getUploadObjectKey(
+  path: string,
+  type: UploadType,
+  ownerId?: string
+) {
+  const storedPath = path.startsWith("/uploads/")
+    ? path.slice("/uploads/".length)
+    : path
+  if (
+    path.includes("\\") ||
+    (path.startsWith("/") && !path.startsWith("/uploads/")) ||
+    (path.startsWith("/uploads/") && path !== `/uploads/${storedPath}`) ||
+    path.split("/").some((segment) => segment === "." || segment === "..")
+  ) {
+    return null
+  }
+  const match = new RegExp(
+    `^\\d{4}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])/${type}/([a-zA-Z0-9_-]+)/(?:[a-f0-9-]+\\.(?:jpg|png|webp|pdf)|qr\\.png)$`,
+    "i"
+  ).exec(storedPath)
+  if (!match || (ownerId && match[1] !== ownerId)) return null
+  if (
+    type === "assetQrCodes" &&
+    !/^qr\.png$/i.test(storedPath.split("/").at(-1)!)
+  ) {
+    return null
+  }
+  return storedPath
+}
+
 export function getUploadFilePath(
   path: string,
   type: UploadType,

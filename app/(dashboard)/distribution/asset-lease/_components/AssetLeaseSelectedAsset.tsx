@@ -1,4 +1,3 @@
-import type { assetLeaseSchemaType } from "@/lib/formSchemas/asset-lease-schema"
 
 type Asset = { id: string; nomorAssets: string; condition: string; specifications: Array<{ name: string; value: string | null }> }
 export default function AssetLeaseSelectedAsset({ index, asset }: { index: number; asset: Asset }) {

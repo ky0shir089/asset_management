@@ -38,7 +38,7 @@ export default function AssetLeaseForm({ companies, categories }: Props) {
     })
   }
   return <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-8">
-    <AssetLeaseInfoFields control={form.control} errors={form.formState.errors} companies={companies} />
+    <AssetLeaseInfoFields control={form.control} companies={companies} />
     <div className="rounded-lg border p-4"><div className="mb-4 flex items-center justify-between gap-4"><h2 className="font-semibold">Lease Details</h2><Button type="button" variant="outline" onClick={() => appendDetail(blankDetail())}>Add Asset</Button></div>{form.formState.errors.details?.root && <FieldError errors={[form.formState.errors.details.root]} />}<div className="flex flex-col gap-4">{detailFields.map((detail, index) => <AssetLeaseDetailSection key={detail.fieldId} index={index} control={form.control} errors={form.formState.errors} trigger={form.trigger} setValue={form.setValue} categoryItems={categoryItems} removeDetail={() => { removeDetail(index); void form.trigger("details") }} canRemove={detailFields.length > 1} />)}</div></div>
     <Field><Button type="submit" disabled={isPending}><LoadingSwap isLoading={isPending}>Create</LoadingSwap></Button></Field>
   </form>

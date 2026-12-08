@@ -1,16 +1,14 @@
-import type { getDashboardData } from "@/data/dashboard"
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+Card,
+CardAction,
+CardContent,
+CardDescription,
+CardHeader,
+CardTitle,
 } from "@/components/ui/card"
-import { ClipboardList, Package, ShoppingCart } from "lucide-react"
+import { ClipboardList,Package,ShoppingCart } from "lucide-react"
 import { numberFormatter } from "./dashboard-shared"
 
-type DashboardData = Awaited<ReturnType<typeof getDashboardData>>
 export type ProcurementItem = {
   label: string
   recordsLabel: string

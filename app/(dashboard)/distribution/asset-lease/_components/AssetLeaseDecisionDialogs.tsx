@@ -1,13 +1,13 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select,SelectContent,SelectGroup,SelectItem,SelectTrigger,SelectValue } from "@/components/ui/select"
 import { assetLeaseRejectReasons } from "@/lib/formSchemas/asset-lease-schema"
-import type { Dispatch, SetStateAction } from "react"
-import AssetLeaseDecisionEvidence, { type LeaseDecisionDetail } from "./AssetLeaseDecisionEvidence"
+import type { SetStateAction } from "react"
+import AssetLeaseDecisionEvidence,{ type LeaseDecisionDetail } from "./AssetLeaseDecisionEvidence"
 
 type Props = { details: LeaseDecisionDetail[]; isPending: boolean; approveOpen: boolean; setApproveOpen: (open: boolean) => void; rejectOpen: boolean; setRejectOpen: (open: boolean) => void; receiveDate: string; setReceiveDate: (value: string) => void; rentDate: string; reason: string; setReason: (value: string) => void; fieldError: string | null; setFieldError: (value: string | null) => void; approvePhotos: Record<string, File[]>; setApprovePhotos: (value: SetStateAction<Record<string, File[]>>) => void; rejectPhotos: Record<string, File[]>; setRejectPhotos: (value: SetStateAction<Record<string, File[]>>) => void; approvePhotoErrors: Record<string, string>; setApprovePhotoErrors: (value: SetStateAction<Record<string, string>>) => void; rejectPhotoErrors: Record<string, string>; setRejectPhotoErrors: (value: SetStateAction<Record<string, string>>) => void; onApprove: () => void; onReject: () => void }
 export default function AssetLeaseDecisionDialogs(props: Props) {

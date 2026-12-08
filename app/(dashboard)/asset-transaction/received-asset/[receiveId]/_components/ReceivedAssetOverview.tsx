@@ -1,15 +1,14 @@
-import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+Card,
+CardContent,
+CardDescription,
+CardHeader,
+CardTitle,
 } from "@/components/ui/card"
 import { receivedAssetShow } from "@/data/received-asset"
 import { cn } from "@/lib/utils"
-import { Cpu, Download, Package, QrCode } from "lucide-react"
+import { Cpu,Download,Package,QrCode } from "lucide-react"
 import Image from "next/image"
 import type { ReactNode } from "react"
 

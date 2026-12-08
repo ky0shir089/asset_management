@@ -1,24 +1,8 @@
 import { headers } from "next/headers"
 import { db } from "@/drizzle/db"
 import {
-  assetDatas,
-  companies,
-  rentAssetDetails,
-  rentAssets,
-  rentInvoiceEvents,
-  rentInvoiceItems,
-  rentInvoicePayments,
-  rentInvoices,
+rentInvoiceEvents
 } from "@/drizzle/schema"
-import { authorizeAction } from "@/lib/auth/permission"
-import {
-  invoiceCancelSchema,
-  invoiceDraftSchema,
-  invoiceIdSchema,
-  invoicePaymentSchema,
-  invoicePeriodSchema,
-  invoiceTotals,
-} from "@/lib/formSchemas/rent-billing-schema"
 export const listPath = "/asset-transaction/rent-billing"
 export const editPermission = "rent-billing:edit"
 

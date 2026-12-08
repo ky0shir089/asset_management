@@ -1,30 +1,23 @@
-import type { getDashboardData } from "@/data/dashboard"
 import { Boxes } from "lucide-react"
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+Card,
+CardAction,
+CardContent,
+CardDescription,
+CardHeader,
+CardTitle,
 } from "@/components/ui/card"
 import {
-  DonutGraphic,
-  formatShare,
-  numberFormatter,
-  type ChartSegment,
+DonutGraphic,
+formatShare,
+numberFormatter,
+type ChartSegment,
 } from "./dashboard-shared"
 
-type Inventory = NonNullable<
-  Awaited<ReturnType<typeof getDashboardData>>["inventory"]
->
-
 export function DashboardInventoryStatus({
-  inventory,
   inventoryTotal,
   segments,
 }: {
-  inventory: Inventory
   inventoryTotal: number
   segments: ChartSegment[]
 }) {

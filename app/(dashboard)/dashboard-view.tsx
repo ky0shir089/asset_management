@@ -1,4 +1,3 @@
-import { Card, CardContent } from "@/components/ui/card"
 import { DashboardFilterCard } from "./dashboard-filter"
 import { DashboardMetricCards } from "./DashboardMetricCards"
 import { DashboardInventoryStatus } from "./DashboardInventoryStatus"
@@ -55,7 +54,6 @@ export function DashboardView({ data }: { data: DashboardData }) {
           <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12">
             {data.inventory && (
               <DashboardInventoryStatus
-                inventory={data.inventory}
                 inventoryTotal={inventoryTotal}
                 segments={inventorySegments}
               />

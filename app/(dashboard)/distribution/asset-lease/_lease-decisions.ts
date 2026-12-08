@@ -1,13 +1,13 @@
 import { requireUser } from "@/data/require-user"
 import { db } from "@/drizzle/db"
-import { assetDatas, rentAssetDetails, rentAssets, rentPhotoAssets } from "@/drizzle/schema"
+import { assetDatas,rentAssetDetails,rentAssets,rentPhotoAssets } from "@/drizzle/schema"
 import { authorizeAction } from "@/lib/auth/permission"
 import { assetLeaseApproveSchema } from "@/lib/formSchemas/asset-lease-schema"
-import { cleanupRentPhotos, type SavedPhoto } from "@/lib/local-upload"
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { cleanupRentPhotos } from "@/lib/local-upload"
+import { and,eq,inArray } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { integerIdStringSchema } from "@/lib/formSchemas/id-schema"
-import { AssetLeaseWorkflowError, collectDetailPhotos, prepareDetailPhotos, type PreparedRentDetail } from "./_helpers"
+import { AssetLeaseWorkflowError,collectDetailPhotos,prepareDetailPhotos,type PreparedRentDetail } from "./_helpers"
 
 export async function assetLeaseApprove(formData: FormData) {
   const user = await requireUser()

@@ -3,25 +3,15 @@
 import { requireUser } from "@/data/require-user"
 import { db } from "@/drizzle/db"
 import {
-  assetBrands,
-  assetSpecs,
-  banks,
-  companies,
-  prDetails,
-  prSpecifications,
-  processors,
-  purchaseRequests,
-  rams,
-  storages,
-  suppliers,
+prDetails,
+prSpecifications,purchaseRequests
 } from "@/drizzle/schema"
 import { authorizeAction } from "@/lib/auth/permission"
 import {
-  purchaseRequestSchema,
-  purchaseRequestSchemaType,
+purchaseRequestSchema,
+purchaseRequestSchemaType,
 } from "@/lib/formSchemas/purchase-request-schema"
-import { and, eq, ilike, inArray, isNotNull, ne, sql } from "drizzle-orm"
-import { validateDetailSpecifications, insertCreateableSpecValues, generatePurchaseRequestNumber } from "./action-helpers"
+import { validateDetailSpecifications,insertCreateableSpecValues,generatePurchaseRequestNumber } from "./action-helpers"
 
 export async function purchaseRequestStore(values: purchaseRequestSchemaType) {
   const user = await requireUser()

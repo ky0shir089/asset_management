@@ -187,7 +187,7 @@ export async function inboxPurchaseRequest(
 }
 
 export async function purchaseRequestShow(id: string) {
-  const user = await requireUser()
+  await requireUser()
   await requirePermission("purchase-request:read")
 
   const data = await db.query.purchaseRequests.findFirst({

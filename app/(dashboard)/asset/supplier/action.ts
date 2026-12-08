@@ -2,7 +2,7 @@
 
 import { requireUser } from "@/data/require-user"
 import { db } from "@/drizzle/db"
-import { supplierAccounts, suppliers, villages } from "@/drizzle/schema"
+import { supplierAccounts, suppliers } from "@/drizzle/schema"
 import { authorizeAction } from "@/lib/auth/permission"
 import {
   supplierSchema,
@@ -10,45 +10,19 @@ import {
 } from "@/lib/formSchemas/supplier-schema"
 import { and, eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
-
-async function isValidLocation(values: supplierSchemaType) {
-  const village = await db.query.villages.findFirst({
-    where: and(
-      eq(villages.id, values.villageId),
-      eq(villages.provinceId, values.provinceId),
-      eq(villages.regencyId, values.regencyId),
-      eq(villages.districtId, values.districtId)
-    ),
-    columns: { id: true },
-  })
-
-  return Boolean(village)
-}
+import { isValidSupplierLocation } from "./validation"
 
 export async function supplierStore(values: supplierSchemaType) {
   const user = await requireUser()
 
   try {
     const permission = await authorizeAction("supplier:create")
-
-    if (!permission.authorized) {
-      return permission.response
-    }
+    if (!permission.authorized) return permission.response
 
     const validation = supplierSchema.safeParse(values)
-
-    if (!validation.success) {
-      return {
-        success: false,
-        message: "Invalid form data",
-      }
-    }
-
-    if (!(await isValidLocation(validation.data))) {
-      return {
-        success: false,
-        message: "Invalid location",
-      }
+    if (!validation.success) return { success: false, message: "Invalid form data" }
+    if (!(await isValidSupplierLocation(validation.data))) {
+      return { success: false, message: "Invalid location" }
     }
 
     await db.transaction(async (tx) => {
@@ -74,11 +48,7 @@ export async function supplierStore(values: supplierSchemaType) {
     })
 
     revalidatePath("/asset/supplier")
-
-    return {
-      success: true,
-      message: "Supplier created successfully",
-    }
+    return { success: true, message: "Supplier created successfully" }
   } catch (error) {
     return {
       success: false,
@@ -92,25 +62,12 @@ export async function supplierUpdate(id: string, values: supplierSchemaType) {
 
   try {
     const permission = await authorizeAction("supplier:update")
-
-    if (!permission.authorized) {
-      return permission.response
-    }
+    if (!permission.authorized) return permission.response
 
     const validation = supplierSchema.safeParse(values)
-
-    if (!validation.success) {
-      return {
-        success: false,
-        message: "Invalid form data",
-      }
-    }
-
-    if (!(await isValidLocation(validation.data))) {
-      return {
-        success: false,
-        message: "Invalid location",
-      }
+    if (!validation.success) return { success: false, message: "Invalid form data" }
+    if (!(await isValidSupplierLocation(validation.data))) {
+      return { success: false, message: "Invalid location" }
     }
 
     await db.transaction(async (tx) => {
@@ -125,12 +82,9 @@ export async function supplierUpdate(id: string, values: supplierSchemaType) {
         .where(eq(suppliers.id, id))
 
       const existingAccounts = await tx.query.supplierAccounts.findMany({
-        columns: {
-          id: true,
-        },
+        columns: { id: true },
         where: eq(supplierAccounts.supplierId, id),
       })
-
       const existingIds = new Set(existingAccounts.map((account) => account.id))
       const submittedIds = new Set(
         validation.data.accounts
@@ -141,17 +95,10 @@ export async function supplierUpdate(id: string, values: supplierSchemaType) {
         .map((account) => account.id)
         .filter((accountId) => !submittedIds.has(accountId))
       const existingSubmittedAccounts = validation.data.accounts.filter(
-        (account): account is typeof account & { id: string } => {
-          if (!account.id) {
-            return false
-          }
-
-          return existingIds.has(account.id)
-        }
+        (account): account is typeof account & { id: string } =>
+          Boolean(account.id && existingIds.has(account.id))
       )
-      const newAccounts = validation.data.accounts.filter(
-        (account) => !account.id
-      )
+      const newAccounts = validation.data.accounts.filter((account) => !account.id)
 
       await Promise.all(
         existingSubmittedAccounts.map((account) =>
@@ -165,7 +112,7 @@ export async function supplierUpdate(id: string, values: supplierSchemaType) {
             })
             .where(
               and(
-                eq(supplierAccounts.id, account.id!),
+                eq(supplierAccounts.id, account.id),
                 eq(supplierAccounts.supplierId, id)
               )
             )
@@ -199,11 +146,7 @@ export async function supplierUpdate(id: string, values: supplierSchemaType) {
     })
 
     revalidatePath("/asset/supplier")
-
-    return {
-      success: true,
-      message: "Supplier updated successfully",
-    }
+    return { success: true, message: "Supplier updated successfully" }
   } catch (error) {
     return {
       success: false,

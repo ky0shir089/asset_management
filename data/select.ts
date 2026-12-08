@@ -10,7 +10,6 @@ import {
   districts,
   outlets,
   provinces,
-  purchaseOrders,
   purchaseRequests,
   regencies,
   supplierAccounts,

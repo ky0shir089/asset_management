@@ -32,7 +32,7 @@ export default async function AssetLeasePage({
     q?: SearchParamValue
   }>
 }) {
-  const user = await requireUser()
+  await requireUser()
   const params = await searchParams
   const currentPage = Number(getSearchParam(params.page) ?? 1)
   const size = Number(getSearchParam(params.size) ?? 10)

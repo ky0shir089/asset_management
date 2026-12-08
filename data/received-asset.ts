@@ -240,7 +240,7 @@ export interface ListAssetsFilters {
 export async function listAssetsIndex(
   currentPage: number,
   size: number,
-  fitersList: ListAssetsFilters
+  filters: ListAssetsFilters
 ) {
   const user = await requireUser()
   await requirePermission("maintenance:browse")
@@ -252,6 +252,43 @@ export async function listAssetsIndex(
     hasAnyActiveRole(user.id, ["GA Perusahaan"]),
   ])
   const conditions = [isNotNull(poDetails.price)]
+
+  if (filters.nomorAsset?.trim()) {
+    conditions.push(
+      ilike(assetDatas.nomorAssets, `%${filters.nomorAsset.trim()}%`)
+    )
+  }
+  if (filters.assetCode?.trim()) {
+    const pattern = `%${filters.assetCode.trim()}%`
+    conditions.push(
+      inArray(
+        prDetails.assetCodeId,
+        db
+          .select({ id: assetCodes.id })
+          .from(assetCodes)
+          .where(
+            or(
+              ilike(assetCodes.name, pattern),
+              ilike(assetCodes.code, pattern)
+            )!
+          )
+      )
+    )
+  }
+  if (filters.location?.trim()) {
+    conditions.push(ilike(outlets.name, `%${filters.location.trim()}%`))
+  }
+  if (filters.user?.trim()) {
+    conditions.push(
+      and(
+        ne(assetDatas.status, "TERSEDIA"),
+        ilike(users.name, `%${filters.user.trim()}%`)
+      )!
+    )
+  }
+  if (filters.status?.trim()) {
+    conditions.push(eq(assetDatas.status, filters.status.trim()))
+  }
 
   const latestReceivedTransfer = db
     .selectDistinctOn([assetTransfers.assetId], {

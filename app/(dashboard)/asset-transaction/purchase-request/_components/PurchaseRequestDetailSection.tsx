@@ -12,13 +12,14 @@ import type {
 import type { purchaseRequestSchemaType } from "@/lib/formSchemas/purchase-request-schema"
 import { Trash2 } from "lucide-react"
 import {
-  Control,
+  type Control,
+  type FieldErrors,
   Controller,
-  FieldErrors,
   useFieldArray,
   useWatch,
 } from "react-hook-form"
 import { NumericFormat } from "react-number-format"
+import PurchaseRequestSpecificationSection from "./PurchaseRequestSpecificationSection"
 
 interface PurchaseRequestDetailSectionProps {
   index: number
@@ -45,21 +46,11 @@ export default function PurchaseRequestDetailSection({
   canRemove,
   errors,
 }: PurchaseRequestDetailSectionProps) {
-  const { fields: specFields, replace: replaceSpecs } = useFieldArray({
+  const { replace: replaceSpecs } = useFieldArray({
     control,
     name: `details.${index}.specifications`,
     keyName: "fieldId",
   })
-
-  const selectedAssetCodeId = useWatch({
-    control,
-    name: `details.${index}.assetCodeId`,
-  })
-  const selectedSpecifications =
-    useWatch({
-      control,
-      name: `details.${index}.specifications`,
-    }) ?? []
   const quantity = useWatch({ control, name: `details.${index}.quantity` }) ?? 0
   const price = useWatch({ control, name: `details.${index}.price` }) ?? 0
   const total = Number(quantity) * Number(price)
@@ -68,30 +59,7 @@ export default function PurchaseRequestDetailSection({
       ? "Asset Code"
       : "No asset codes available"
     : "Select category first"
-  const filteredSpecs = selectedAssetCodeId
-    ? specs.filter((spec) => spec.codeId === selectedAssetCodeId)
-    : []
   const detailErrors = errors.details?.[index]
-
-  function getSpecValueItems(specId: string, currentValue: string) {
-    const items = specValues
-      .filter((option) => option.specId === specId && option.value)
-      .map((option) => ({
-        label: option.value,
-        value: option.value,
-      }))
-
-    if (
-      currentValue &&
-      !items.some(
-        (option) => option.value.toLowerCase() === currentValue.toLowerCase()
-      )
-    ) {
-      items.push({ label: currentValue, value: currentValue })
-    }
-
-    return items
-  }
 
   function loadAssetCodeSpecs(assetCodeId: string) {
     replaceSpecs(
@@ -115,7 +83,6 @@ export default function PurchaseRequestDetailSection({
           <Trash2 />
         </Button>
       </div>
-
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Controller
           name={`details.${index}.assetCodeId`}
@@ -145,7 +112,6 @@ export default function PurchaseRequestDetailSection({
             </Field>
           )}
         />
-
         <Controller
           name={`details.${index}.quantity`}
           control={control}
@@ -159,14 +125,13 @@ export default function PurchaseRequestDetailSection({
                 min={1}
                 aria-invalid={fieldState.invalid}
                 placeholder="Quantity"
-                onChange={(e) => field.onChange(Number(e.target.value))}
+                onChange={(event) => field.onChange(Number(event.target.value))}
                 required
               />
               {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
             </Field>
           )}
         />
-
         <Controller
           name={`details.${index}.price`}
           control={control}
@@ -178,16 +143,12 @@ export default function PurchaseRequestDetailSection({
                 value={Number(field.value)}
                 customInput={Input}
                 thousandSeparator
-                onValueChange={(values) => {
-                  const val = values.floatValue ?? 0
-                  field.onChange(val)
-                }}
+                onValueChange={(values) => field.onChange(values.floatValue ?? 0)}
               />
               {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
             </Field>
           )}
         />
-
         <Field>
           <FieldLabel>Total Amount</FieldLabel>
           <NumericFormat
@@ -198,109 +159,13 @@ export default function PurchaseRequestDetailSection({
           />
         </Field>
       </div>
-
-      <div className="mt-4 rounded border p-3">
-        <div className="mb-3 flex items-center justify-between">
-          <h5 className="text-sm font-medium text-muted-foreground">
-            Specifications
-          </h5>
-        </div>
-
-        {detailErrors?.specifications?.root && (
-          <p className="mb-2 text-sm text-destructive">
-            {detailErrors.specifications.root.message}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-3">
-          {specFields.length ? (
-            specFields.map((spec, specIndex) => {
-              const selectedSpecId =
-                selectedSpecifications[specIndex]?.specId ?? ""
-              const selectedSpec = filteredSpecs.find(
-                (spec) => spec.id === selectedSpecId
-              )
-              const isSelectSpec = selectedSpec?.type === "SELECT"
-              const createable = Boolean(selectedSpec?.createable)
-              const required = Boolean(selectedSpec?.isRequired)
-
-              return (
-                <div
-                  key={spec.fieldId}
-                  className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start"
-                >
-                  <Controller
-                    name={`details.${index}.specifications.${specIndex}.specId`}
-                    control={control}
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        <Input
-                          id={field.name}
-                          value={selectedSpec?.name ?? ""}
-                          readOnly
-                          tabIndex={-1}
-                          aria-invalid={fieldState.invalid}
-                          placeholder="Specification"
-                        />
-                        {fieldState.invalid && (
-                          <FieldError errors={[fieldState.error]} />
-                        )}
-                      </Field>
-                    )}
-                  />
-
-                  <Controller
-                    name={`details.${index}.specifications.${specIndex}.specValue`}
-                    control={control}
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        {isSelectSpec ? (
-                          <SearchableSelect
-                            id={field.name}
-                            name={field.name}
-                            options={getSpecValueItems(
-                              selectedSpecId,
-                              field.value
-                            )}
-                            value={field.value}
-                            onValueChange={field.onChange}
-                            creatable={createable}
-                            onCreateOption={
-                              createable ? field.onChange : undefined
-                            }
-                            placeholder="Spec Value"
-                            searchPlaceholder="Search spec value..."
-                            emptyMessage="No spec value found"
-                            required={required}
-                            disabled={!selectedSpecId}
-                            aria-invalid={fieldState.invalid}
-                          />
-                        ) : (
-                          <Input
-                            {...field}
-                            id={field.name}
-                            aria-invalid={fieldState.invalid}
-                            placeholder="Spec Value"
-                            autoComplete="off"
-                            required={required}
-                          />
-                        )}
-                        {fieldState.invalid && (
-                          <FieldError errors={[fieldState.error]} />
-                        )}
-                      </Field>
-                    )}
-                  />
-                </div>
-              )
-            })
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Select asset code to load specifications.
-            </p>
-          )}
-        </div>
-      </div>
+      <PurchaseRequestSpecificationSection
+        index={index}
+        control={control}
+        specs={specs}
+        specValues={specValues}
+        errors={detailErrors}
+      />
     </div>
   )
 }

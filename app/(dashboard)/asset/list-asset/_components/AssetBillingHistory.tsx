@@ -1,113 +1,97 @@
 import { Badge } from "@/components/ui/badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import type { AssetMaintenanceDetail } from "@/data/maintenance"
-import { CalendarDays } from "lucide-react"
+import { Banknote } from "lucide-react"
+import { EmptyState, formatDate, priceFormatter } from "./AssetDetailShared"
 
-const money = new Intl.NumberFormat("id-ID", {
-  style: "currency",
-  currency: "IDR",
-  maximumFractionDigits: 0,
-})
-const dateLabel = (value: string) =>
-  new Intl.DateTimeFormat("id-ID", {
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Jakarta",
-  }).format(new Date(`${value}T00:00:00Z`))
+type BillingHistoryProps = Pick<AssetMaintenanceDetail, "billingHistory">
 
-type BillingHistory = AssetMaintenanceDetail["billingHistory"]
-
-export function AssetBillingHistory({
-  billingHistory,
-}: {
-  billingHistory: BillingHistory
-}) {
+export function AssetBillingHistory({ billingHistory }: BillingHistoryProps) {
   const labels: Record<string, string> = {
-    DRAFT: "Draft",
     ISSUED: "Issued",
-    PAID: "Paid",
-    PARTIALLY_PAID: "Partially paid",
     OVERDUE: "Overdue",
-    CANCELLED: "Cancelled",
+    PARTIALLY_PAID: "Partially paid",
+    PAID: "Paid",
   }
+
   return (
-    <Card aria-labelledby="asset-billing-history-title">
+    <Card aria-labelledby="asset-billing-title">
       <CardHeader className="border-b">
         <div className="flex items-start gap-3">
           <div className="rounded-lg bg-primary/10 p-2 text-primary">
-            <CalendarDays className="size-5" aria-hidden="true" />
+            <Banknote className="size-5" aria-hidden="true" />
           </div>
           <div>
             <CardTitle>
-              <h2 id="asset-billing-history-title">Billing history</h2>
+              <h2 id="asset-billing-title">Riwayat Tagihan</h2>
             </CardTitle>
             <CardDescription>
-              Invoices and rental charges linked to this asset ({billingHistory.length}).
+              Invoice sewa yang diterbitkan untuk asset ini (
+              {billingHistory.length}).
             </CardDescription>
           </div>
         </div>
       </CardHeader>
       <CardContent>
         {billingHistory.length ? (
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Invoice</TableHead>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Period</TableHead>
-                  <TableHead>Rent amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Paid</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {billingHistory.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-medium tabular-nums">
-                      {row.invoiceNo ?? `Draft ${row.invoiceId}`}
-                    </TableCell>
-                    <TableCell>{row.companyName}</TableCell>
-                    <TableCell>{dateLabel(row.periodStart)}</TableCell>
-                    <TableCell className="tabular-nums">
-                      {money.format(row.amount)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={row.status === "OVERDUE" ? "destructive" : "secondary"}>
-                        {labels[row.status] ?? row.status}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[42rem] text-sm">
+              <thead className="border-b text-left text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    No. Faktur
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Klien
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Periode
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Sewa asset
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Status
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Pembayaran terakhir
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {billingHistory.map((invoice) => (
+                  <tr key={invoice.id}>
+                    <td className="px-3 py-2 font-medium tabular-nums">
+                      {invoice.invoiceNo ?? "-"}
+                    </td>
+                    <td className="px-3 py-2">{invoice.companyName}</td>
+                    <td className="px-3 py-2">
+                      {formatDate(invoice.periodStart)}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {priceFormatter.format(invoice.amount)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge
+                        variant={
+                          invoice.status === "OVERDUE"
+                            ? "destructive"
+                            : "secondary"
+                        }
+                      >
+                        {labels[invoice.status] ?? invoice.status}
                       </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {row.paidAt
-                        ? new Intl.DateTimeFormat("id-ID", {
-                            dateStyle: "medium",
-                            timeZone: "Asia/Jakarta",
-                          }).format(new Date(`${row.paidAt}T00:00:00Z`))
-                        : "—"}
-                    </TableCell>
-                  </TableRow>
+                    </td>
+                    <td className="px-3 py-2">{formatDate(invoice.paidAt)}</td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
           </div>
         ) : (
-          <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
-            No issued invoices linked to this asset yet.
-          </div>
+          <EmptyState>
+            Belum ada invoice yang diterbitkan untuk asset ini.
+          </EmptyState>
         )}
       </CardContent>
     </Card>

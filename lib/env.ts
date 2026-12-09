@@ -2,6 +2,8 @@ import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
 
 export const env = createEnv({
+  // CI build image tanpa env; validasi tetap jalan di runtime.
+  skipValidation: process.env.SKIP_ENV_VALIDATION === "1",
   server: {
     DATABASE_URL: z.url(),
     BETTER_AUTH_SECRET: z.string(),

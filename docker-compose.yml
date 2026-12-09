@@ -27,21 +27,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Semua env diambil dari file .env di folder yang sama (lihat env_file).
+    env_file: .env
     environment:
       NODE_ENV: production
-      # Pakai service postgres di compose (bukan IP publik); meng-override .env lokal.
-      DATABASE_URL: postgresql://asset:S1st3m_4sset@postgres:5432/sistem_asset
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?required}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?required}
-      BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-}
-      MEKARI_API_BASE_URL: ${MEKARI_API_BASE_URL:?required}
-      MEKARI_API_CLIENT_ID: ${MEKARI_API_CLIENT_ID:?required}
-      MEKARI_API_CLIENT_SECRET: ${MEKARI_API_CLIENT_SECRET:?required}
-      FONNTE_TOKEN: ${FONNTE_TOKEN:?required}
-      NEO_ENDPOINT: ${NEO_ENDPOINT:?required}
-      NEO_ACCESS_KEY: ${NEO_ACCESS_KEY:?required}
-      NEO_SECRET: ${NEO_SECRET:?required}
-      NEO_BUCKET: ${NEO_BUCKET:?required}
     ports:
       - "3099:3000"
     volumes:

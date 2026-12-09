@@ -40,6 +40,7 @@ export default async function AssetLeaseDetailPage({
 }) {
   const { rentId } = await params
   const data = await assetLeaseShow(rentId)
+  console.log(data);
   return (
     <div className="space-y-6">
       <Card>

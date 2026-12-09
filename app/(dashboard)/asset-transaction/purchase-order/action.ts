@@ -1,4 +1,12 @@
 "use server"
 
-export { purchaseOrderStore } from "./action-store"
-export { purchaseOrderUpdate } from "./action-update"
+import { purchaseOrderStore as store } from "./action-store"
+import { purchaseOrderUpdate as update } from "./action-update"
+
+export async function purchaseOrderStore(...args: Parameters<typeof store>) {
+  return store(...args)
+}
+
+export async function purchaseOrderUpdate(...args: Parameters<typeof update>) {
+  return update(...args)
+}

@@ -32,14 +32,14 @@ export const columns: ColumnDef<purchaseOrderIndexType>[] = [
     accessorKey: "description",
   },
   {
-    header: "Total Quantity",
+    header: () => <div className="text-center">Total Quantity</div>,
     accessorKey: "totalQuantity",
     cell: ({ row }) => (
       <div className="text-center">{row.original.totalQuantity}</div>
     ),
   },
   {
-    header: "Total Amount",
+    header: () => <div className="text-right">Total Amount</div>,
     accessorKey: "totalAmount",
     cell: ({ row }) => (
       <div className="text-right">
@@ -48,7 +48,7 @@ export const columns: ColumnDef<purchaseOrderIndexType>[] = [
     ),
   },
   {
-    header: "Shipping",
+    header: () => <div className="text-right">Shipping Cost</div>,
     accessorKey: "shippingCost",
     cell: ({ row }) => (
       <div className="text-right">
@@ -57,7 +57,7 @@ export const columns: ColumnDef<purchaseOrderIndexType>[] = [
     ),
   },
   {
-    header: "Total Cost",
+    header: () => <div className="text-right">Total Cost</div>,
     accessorKey: "totalCost",
     cell: ({ row }) => (
       <div className="text-right">

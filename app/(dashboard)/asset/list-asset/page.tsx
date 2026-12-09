@@ -63,13 +63,14 @@ export default async function ListAssetsPage({
     status: getSearchParam(params.status),
   }
 
-  const suspenseKey = `${currentPage}-${size}-${filters.nomorAsset}-${filters.assetCode}-${filters.location}-${filters.user}-${filters.status}`
+  const filterKey = Object.values(filters).join("-")
+  const suspenseKey = `${currentPage}-${size}-${filterKey}`
 
   return (
     <>
       <h2 className="mb-4 text-3xl font-bold">List Assets</h2>
 
-      <AssetListFilters />
+      <AssetListFilters key={filterKey} />
 
       <Suspense
         key={suspenseKey}

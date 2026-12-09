@@ -33,6 +33,7 @@ export async function purchaseOrderIndex(
   if (search) {
     conditions.push(
       or(
+        ilike(purchaseOrders.poNo, `%${search}%`),
         ilike(purchaseOrders.description, `%${search}%`),
         ilike(purchaseOrders.status, `%${search}%`)
       )!

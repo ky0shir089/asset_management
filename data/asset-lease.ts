@@ -63,7 +63,7 @@ export async function assetLeaseIndex(
         db
           .select({ id: companies.id })
           .from(companies)
-          .where(ilike(companies.name, pattern))
+          .where(ilike(companies.code, pattern))
       )
     )
     if (matches) conditions.push(matches)

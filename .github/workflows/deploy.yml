@@ -1,0 +1,166 @@
+name: Build Deploy To Dev
+
+on:
+  workflow_dispatch:
+
+env:
+  REGISTRY: dcr.devlmu.com
+  IMAGE_NAMESPACE: asset
+  IMAGE_NAME: app
+  IMAGE_TAG: latest
+  SERVER_DIR: /mnt/volume_sgp1_dev/sistem_asset
+
+jobs:
+  # ==========================================
+  # BUILD & PUSH
+  # ==========================================
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.IMG_USER }}
+          password: ${{ secrets.IMG_PASS }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+
+  # ==========================================
+  # DEPLOY
+  # ==========================================
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ======================================
+      # Install SSH Client
+      # ======================================
+      - name: Install SSH Client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openssh-client sshpass
+
+      # ======================================
+      # Test SSH Connection
+      # ======================================
+      - name: Test SSH Connection
+        env:
+          SSH_HOST: ${{ secrets.IP_SERVER }}
+          SSH_USER: ${{ secrets.USER_SERVER }}
+          SSH_PASS: ${{ secrets.PASS_SERVER }}
+          SSH_PORT: ${{ secrets.PORT_SERVER }}
+        run: |
+          set -e
+
+          echo "Testing SSH connection to ${SSH_USER}@${SSH_HOST}:${SSH_PORT}"
+
+          sshpass -p "$SSH_PASS" ssh \
+            -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            -o ConnectTimeout=15 \
+            "${SSH_USER}@${SSH_HOST}" \
+            "echo 'SSH authentication successful'"
+
+      # ======================================
+      # Copy docker-compose.yml
+      # ======================================
+      - name: Copy Docker Compose to Server
+        env:
+          SSH_HOST: ${{ secrets.IP_SERVER }}
+          SSH_USER: ${{ secrets.USER_SERVER }}
+          SSH_PASS: ${{ secrets.PASS_SERVER }}
+          SSH_PORT: ${{ secrets.PORT_SERVER }}
+        run: |
+          set -e
+
+          sshpass -p "$SSH_PASS" ssh \
+            -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            "${SSH_USER}@${SSH_HOST}" \
+            "mkdir -p '$SERVER_DIR'"
+
+          sshpass -p "$SSH_PASS" scp \
+            -P "$SSH_PORT" \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            docker-compose.yml \
+            "${SSH_USER}@${SSH_HOST}:${SERVER_DIR}/docker-compose.yml"
+
+      # ======================================
+      # Deploy Application
+      # ======================================
+      - name: Deploy Application
+        env:
+          SSH_HOST: ${{ secrets.IP_SERVER }}
+          SSH_USER: ${{ secrets.USER_SERVER }}
+          SSH_PASS: ${{ secrets.PASS_SERVER }}
+          SSH_PORT: ${{ secrets.PORT_SERVER }}
+
+          IMG_USER: ${{ secrets.IMG_USER }}
+          IMG_PASS: ${{ secrets.IMG_PASS }}
+
+        run: |
+          set -e
+
+          REMOTE() {
+            sshpass -p "$SSH_PASS" ssh \
+              -p "$SSH_PORT" \
+              -o StrictHostKeyChecking=no \
+              -o UserKnownHostsFile=/dev/null \
+              -o PreferredAuthentications=password \
+              -o PubkeyAuthentication=no \
+              "${SSH_USER}@${SSH_HOST}" "$1"
+          }
+
+          echo "=========================================="
+          echo " Sistem Asset Deployment"
+          echo "=========================================="
+
+          echo "[1/4] Login to Container Registry..."
+
+          printf '%s' "$IMG_PASS" | REMOTE \
+            "docker login '$REGISTRY' -u '$IMG_USER' --password-stdin"
+
+          echo "[2/4] Pulling latest image..."
+
+          REMOTE "cd '$SERVER_DIR' && docker compose pull"
+
+          echo "[3/4] Restarting service..."
+
+          REMOTE "cd '$SERVER_DIR' && docker compose up -d --remove-orphans"
+
+          echo "[4/4] Cleaning unused Docker images..."
+
+          REMOTE "docker image prune -f"
+
+          echo "=========================================="
+          echo " Deployment Completed Successfully"
+          echo "=========================================="

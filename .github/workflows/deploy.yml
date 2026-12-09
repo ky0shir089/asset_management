@@ -17,7 +17,7 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
 
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
 
     steps:
       - name: Checkout
@@ -48,40 +48,47 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
 
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+
+    env:
+      SSH_HOST: ${{ secrets.IP_SERVER }}
+      SSH_USER: ${{ secrets.USER_SERVER }}
+      SSH_PORT: ${{ secrets.PORT_SERVER }}
+      SSH_KEY_FILE: ${{ runner.temp }}/deploy-key
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       # ======================================
-      # Install SSH Client
+      # Write SSH Private Key
       # ======================================
-      - name: Install SSH Client
+      - name: Write SSH Private Key
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y openssh-client sshpass
+          set -e
+
+          printf '%s\n' "$SSH_KEY" > "$SSH_KEY_FILE"
+          chmod 600 "$SSH_KEY_FILE"
+
+          ssh-keygen -y -f "$SSH_KEY_FILE" > /dev/null
+          echo "Deploy key loaded."
 
       # ======================================
       # Test SSH Connection
       # ======================================
       - name: Test SSH Connection
-        env:
-          SSH_HOST: ${{ secrets.IP_SERVER }}
-          SSH_USER: ${{ secrets.USER_SERVER }}
-          SSH_PASS: ${{ secrets.PASS_SERVER }}
-          SSH_PORT: ${{ secrets.PORT_SERVER }}
         run: |
           set -e
 
           echo "Testing SSH connection to ${SSH_USER}@${SSH_HOST}:${SSH_PORT}"
 
-          sshpass -p "$SSH_PASS" ssh \
+          ssh -i "$SSH_KEY_FILE" \
             -p "$SSH_PORT" \
             -o StrictHostKeyChecking=no \
             -o UserKnownHostsFile=/dev/null \
-            -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no \
+            -o IdentitiesOnly=yes \
             -o ConnectTimeout=15 \
             "${SSH_USER}@${SSH_HOST}" \
             "echo 'SSH authentication successful'"
@@ -90,27 +97,22 @@ jobs:
       # Copy docker-compose.yml
       # ======================================
       - name: Copy Docker Compose to Server
-        env:
-          SSH_HOST: ${{ secrets.IP_SERVER }}
-          SSH_USER: ${{ secrets.USER_SERVER }}
-          SSH_PASS: ${{ secrets.PASS_SERVER }}
-          SSH_PORT: ${{ secrets.PORT_SERVER }}
         run: |
           set -e
 
-          sshpass -p "$SSH_PASS" ssh \
+          ssh -i "$SSH_KEY_FILE" \
             -p "$SSH_PORT" \
             -o StrictHostKeyChecking=no \
             -o UserKnownHostsFile=/dev/null \
-            -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no \
+            -o IdentitiesOnly=yes \
             "${SSH_USER}@${SSH_HOST}" \
             "mkdir -p '$SERVER_DIR'"
 
-          sshpass -p "$SSH_PASS" scp \
+          scp -i "$SSH_KEY_FILE" \
             -P "$SSH_PORT" \
             -o StrictHostKeyChecking=no \
             -o UserKnownHostsFile=/dev/null \
+            -o IdentitiesOnly=yes \
             docker-compose.yml \
             "${SSH_USER}@${SSH_HOST}:${SERVER_DIR}/docker-compose.yml"
 
@@ -119,29 +121,22 @@ jobs:
       # ======================================
       - name: Deploy Application
         env:
-          SSH_HOST: ${{ secrets.IP_SERVER }}
-          SSH_USER: ${{ secrets.USER_SERVER }}
-          SSH_PASS: ${{ secrets.PASS_SERVER }}
-          SSH_PORT: ${{ secrets.PORT_SERVER }}
-
           IMG_USER: ${{ secrets.IMG_USER }}
           IMG_PASS: ${{ secrets.IMG_PASS }}
-
         run: |
           set -e
 
           REMOTE() {
-            sshpass -p "$SSH_PASS" ssh \
+            ssh -i "$SSH_KEY_FILE" \
               -p "$SSH_PORT" \
               -o StrictHostKeyChecking=no \
               -o UserKnownHostsFile=/dev/null \
-              -o PreferredAuthentications=password \
-              -o PubkeyAuthentication=no \
+              -o IdentitiesOnly=yes \
               "${SSH_USER}@${SSH_HOST}" "$1"
           }
 
           echo "=========================================="
-          echo " Sistem Asset Deployment"
+          echo " Sistem Asset Deployment - DEV"
           echo "=========================================="
 
           echo "[1/4] Login to Container Registry..."
@@ -149,7 +144,7 @@ jobs:
           printf '%s' "$IMG_PASS" | REMOTE \
             "docker login '$REGISTRY' -u '$IMG_USER' --password-stdin"
 
-          echo "[2/4] Pulling latest image..."
+          echo "[2/4] Pulling latest DEV image..."
 
           REMOTE "cd '$SERVER_DIR' && docker compose pull"
 
@@ -162,5 +157,9 @@ jobs:
           REMOTE "docker image prune -f"
 
           echo "=========================================="
-          echo " Deployment Completed Successfully"
+          echo " DEV Deployment Completed Successfully"
           echo "=========================================="
+
+      - name: Remove SSH Private Key
+        if: always()
+        run: rm -f "$SSH_KEY_FILE"

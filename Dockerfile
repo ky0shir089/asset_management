@@ -11,13 +11,9 @@ FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-ENV SKIP_ENV_VALIDATION=1 \
-    BETTER_AUTH_SECRET=build-only-placeholder \
-    NEO_ENDPOINT=https://s3-stage.biznetgio.net \
-    NEO_ACCESS_KEY=build-only \
-    NEO_SECRET=build-only
-
-RUN pnpm build
+# Build nggak butuh nilai env apa pun. Flag ini cuma ngelewatin validasi lib/env.ts
+# saat compile; nilai aslinya masuk lewat docker-compose.yml saat container jalan.
+RUN SKIP_ENV_VALIDATION=1 pnpm build
 
 FROM base AS runner
 ENV NODE_ENV=production \

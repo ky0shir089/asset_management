@@ -1,0 +1,13 @@
+.git
+node_modules
+.next
+.env
+.env.*
+uploads
+public/uploads
+pgdata
+coverage
+playwright-report
+test-results
+graphify-out
+*.tsbuildinfo

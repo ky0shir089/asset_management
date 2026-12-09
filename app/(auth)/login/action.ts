@@ -373,7 +373,7 @@ export async function signIn(
     })
 
     if (!user) {
-      // return await signUp(username.toUpperCase())
+      return await signUp(username.toUpperCase())
       return {
         success: false,
         message: "Invalid Employee ID or password",
@@ -394,25 +394,25 @@ export async function signIn(
       }
     }
 
-    // const result = await talentaService(username)
+    const result = await talentaService(username)
 
-    // if (!result.success) {
-    //   await db.delete(sessions).where(eq(sessions.token, data.token))
-    //   return {
-    //     success: false,
-    //     message: result.message,
-    //   }
-    // }
+    if (!result.success) {
+      await db.delete(sessions).where(eq(sessions.token, data.token))
+      return {
+        success: false,
+        message: result.message,
+      }
+    }
 
-    // const employee = result.data
+    const employee = result.data
 
-    // if (employee.employment.status === "Resigned") {
-    //   await db.delete(sessions).where(eq(sessions.token, data.token))
-    //   return {
-    //     success: false,
-    //     message: "Employee has resigned",
-    //   }
-    // }
+    if (employee.employment.status === "Resigned") {
+      await db.delete(sessions).where(eq(sessions.token, data.token))
+      return {
+        success: false,
+        message: "Employee has resigned",
+      }
+    }
 
     const requestHeaders = await headers()
 
@@ -425,36 +425,36 @@ export async function signIn(
         })
         .where(eq(sessions.token, data.token))
 
-      // await tx
-      //   .update(users)
-      //   .set({
-      //     companyId: employee.employment.branch_id,
-      //     companyName: employee.employment.branch,
-      //     branchId: employee.employment.organization_id,
-      //     branchName: employee.employment.organization_name,
-      //   })
-      //   .where(eq(users.id, data.user.id))
+      await tx
+        .update(users)
+        .set({
+          companyId: employee.employment.branch_id,
+          companyName: employee.employment.branch,
+          branchId: employee.employment.organization_id,
+          branchName: employee.employment.organization_name,
+        })
+        .where(eq(users.id, data.user.id))
 
-      // const branch = await networkService(
-      //   employee.employment.branch_id,
-      //   data.user.id
-      // )
+      const branch = await networkService(
+        employee.employment.branch_id,
+        data.user.id
+      )
 
-      // await tx
-      //   .insert(outlets)
-      //   .values({
-      //     branchId: branch.data.id,
-      //     outletId: employee.employment.organization_id,
-      //     name: employee.employment.organization_name,
-      //     createdBy: data.user.id,
-      //   })
-      //   .onConflictDoUpdate({
-      //     target: [outlets.branchId, outlets.outletId],
-      //     set: {
-      //       name: employee.employment.organization_name,
-      //       updatedBy: data.user.id,
-      //     },
-      //   })
+      await tx
+        .insert(outlets)
+        .values({
+          branchId: branch.data.id,
+          outletId: employee.employment.organization_id,
+          name: employee.employment.organization_name,
+          createdBy: data.user.id,
+        })
+        .onConflictDoUpdate({
+          target: [outlets.branchId, outlets.outletId],
+          set: {
+            name: employee.employment.organization_name,
+            updatedBy: data.user.id,
+          },
+        })
     })
 
     return {

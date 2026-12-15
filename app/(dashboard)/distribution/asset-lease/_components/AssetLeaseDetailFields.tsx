@@ -9,6 +9,7 @@ import {
 import type { assetLeaseSchemaType } from "@/lib/formSchemas/asset-lease-schema"
 import {
   Controller,
+  type Control,
   type ControllerFieldState,
   type ControllerRenderProps,
 } from "react-hook-form"
@@ -17,6 +18,7 @@ import { NumericFormat } from "react-number-format"
 type Item = SearchableSelectOption & { defaultAmount: number | null }
 type Props = {
   index: number
+  control: Control<assetLeaseSchemaType>
   categoryItems: SearchableSelectOption[]
   categoryId: string
   codeId: string
@@ -38,6 +40,7 @@ type Props = {
 
 export default function AssetLeaseDetailFields({
   index,
+  control,
   categoryItems,
   categoryId,
   codeId,
@@ -106,29 +109,34 @@ export default function AssetLeaseDetailFields({
         />
         <FieldError errors={[assetError]} />
       </Field>
-      <ControllerAmount index={index} error={amountError} />
+      <ControllerAmount control={control} index={index} error={amountError} />
     </div>
   )
 }
 
 function ControllerAmount({
+  control,
   index,
   error,
 }: {
+  control: Control<assetLeaseSchemaType>
   index: number
   error?: import("react-hook-form").FieldError
 }) {
-  return <AmountInput index={index} error={error} />
+  return <AmountInput control={control} index={index} error={error} />
 }
 function AmountInput({
+  control,
   index,
   error,
 }: {
+  control: Control<assetLeaseSchemaType>
   index: number
   error?: import("react-hook-form").FieldError
 }) {
   return (
     <Controller
+      control={control}
       name={`details.${index}.amount`}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>

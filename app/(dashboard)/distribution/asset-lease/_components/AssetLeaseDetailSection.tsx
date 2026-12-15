@@ -152,6 +152,7 @@ export default function AssetLeaseDetailSection({
         render={({ field, fieldState }) => (
           <AssetLeaseDetailFields
             index={index}
+            control={control}
             categoryItems={categoryItems}
             categoryId={categoryId}
             codeId={codeId}

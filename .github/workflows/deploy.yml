@@ -54,7 +54,6 @@ jobs:
       SSH_HOST: ${{ secrets.IP_SERVER }}
       SSH_USER: ${{ secrets.USER_SERVER }}
       SSH_PORT: ${{ secrets.PORT_SERVER }}
-      SSH_KEY_FILE: ${{ runner.temp }}/deploy-key
 
     steps:
       - name: Checkout
@@ -68,6 +67,9 @@ jobs:
           SSH_KEY: ${{ secrets.SSH_KEY }}
         run: |
           set -e
+
+          SSH_KEY_FILE="$RUNNER_TEMP/deploy-key"
+          echo "SSH_KEY_FILE=$SSH_KEY_FILE" >> "$GITHUB_ENV"
 
           printf '%s\n' "$SSH_KEY" > "$SSH_KEY_FILE"
           chmod 600 "$SSH_KEY_FILE"
@@ -162,4 +164,4 @@ jobs:
 
       - name: Remove SSH Private Key
         if: always()
-        run: rm -f "$SSH_KEY_FILE"
+        run: rm -f "$RUNNER_TEMP/deploy-key"
